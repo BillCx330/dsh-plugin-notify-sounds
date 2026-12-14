@@ -1856,7 +1856,7 @@ assert.equal(fetchCalls[0].init.method, 'GET', 'the check is a GET');
 	assert.ok(!Object.keys(dict.zh).some((key) => key.startsWith('update.stage.')), 'no stage words survive the installer that described them');
 
 	// The failures the row can actually describe now.
-	for (const key of ['update.failedDetail', 'update.currentUnknown', 'update.webGuidancePlain', 'custom.unreadable']) {
+	for (const key of ['update.failedDetail', 'update.failedRoute', 'update.failedNetwork', 'update.failedSources', 'update.currentUnknown', 'update.webGuidancePlain', 'custom.unreadable']) {
 		assert.ok(typeof dict.zh[key] === 'string' && typeof dict.en[key] === 'string', `"${key}" exists in both dictionaries`);
 	}
 

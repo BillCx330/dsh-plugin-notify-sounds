@@ -16,7 +16,7 @@ Walk away from the window without missing anything: an OS notification whether t
 **Install**: DSH → **Plugins** in the left sidebar → Add plugin, paste the line below (keep the version — a release younger than 24 hours is resolved back to the previous one by pnpm's `minimumReleaseAge`) and press **Install**:
 
 ```
-dsh-plugin-notify-sounds@1.9.7
+dsh-plugin-notify-sounds@1.9.8
 ```
 
 ---
@@ -36,7 +36,7 @@ Every visual detail of the settings section comes from DSH's own design system: 
 | **Only what you care about** | Sub-agents (background tasks) are completely silent by default — only your own conversation is announced |
 | **Quiet when it should be** | Quiet hours (e.g. 22:00–08:00, wrapping past midnight), notify-only-when-away, and a master switch |
 | **Your sound, your way** | Nine built-in sounds, levelled to each other; **up to three of your own clips**, named and assignable to any alert (mp3 / wav / ogg / m4a, up to 15s each); volume — each feature with its own toggle |
-| **Update checks** | Checks npm for a newer version and gives the shortest route for your shell: **0.2.2 and later update in place from the Plugins panel**; 0.2.1 and earlier get the uninstall-and-add steps; a web profile gets the command line. The row also flags an install the profile's lockfile does not match |
+| **Update checks** | Checks npm and its mainland mirror in parallel for a newer version and gives the shortest route for your shell: **0.2.2 and later update in place from the Plugins panel**; 0.2.1 and earlier get the uninstall-and-add steps; a web profile gets the command line. A failed check lists what each source reported, and the row also flags an install the profile's lockfile does not match |
 
 ## 💡 Why
 
@@ -66,14 +66,14 @@ Everything applies immediately — no restart needed.
 2. Paste the package name **with a version** (this plugin is published on [npm](https://www.npmjs.com/package/dsh-plugin-notify-sounds)):
 
    ```
-   dsh-plugin-notify-sounds@1.9.7
+   dsh-plugin-notify-sounds@1.9.8
    ```
 
    Do not drop the version: pnpm's `minimumReleaseAge` policy keeps a release younger than 24 hours out of automatic resolution, so the bare name resolves to the previous one. The current version is on [npm](https://www.npmjs.com/package/dsh-plugin-notify-sounds?activeTab=versions) and in [Releases](https://github.com/BillCx330/dsh-plugin-notify-sounds/releases).
    (The GitHub repository address `https://github.com/BillCx330/dsh-plugin-notify-sounds` or a local directory path work too, but neither pins a version.)
 3. Press **Install**, then **restart DSH** once.
 
-The "install source" dropdown above the box picks the download mirror (mainland China mirror by default; leave it alone unless downloads are slow). DSH warns that a plugin runs with your permissions — this one only reads session state and plays sounds locally. Its one outbound request is the update check against npm (at most once a day, and it can be switched off in Settings); clicking a notification asks **your own DSH** to raise the window, and nothing else leaves the machine.
+The "install source" dropdown above the box picks the download mirror (mainland China mirror by default; leave it alone unless downloads are slow). DSH warns that a plugin runs with your permissions — this one only reads session state and plays sounds locally. Its only outbound requests are the update check, which asks npm and its mainland mirror in parallel (at most one real check a day, and it can be switched off in Settings); clicking a notification asks **your own DSH** to raise the window, and nothing else leaves the machine.
 
 ### ⬆️ Upgrading
 
@@ -100,7 +100,7 @@ dsh plugin --profile <your profile> add github:BillCx330/dsh-plugin-notify-sound
 **Release archive** — download the `.tgz` from [Releases](https://github.com/BillCx330/dsh-plugin-notify-sounds/releases) and install it by its **path on disk**:
 
 ```sh
-dsh plugin --profile <your profile> add ./dsh-plugin-notify-sounds-1.9.7.tgz
+dsh plugin --profile <your profile> add ./dsh-plugin-notify-sounds-1.9.8.tgz
 ```
 
 (`dsh plugin add` hands its argument straight to the package manager, so it takes a local file path — a download URL will not work.)
@@ -119,7 +119,7 @@ The command line writes `dsh.profile.bundles` and installs the dependency for yo
 
 - **Where custom audio lives**: each file is stored by content hash under `profiles/<profile>/notify-sounds/sounds/<sha256>.<ext>`, and the config keeps only its name. **Back up (or move) the whole profile directory** — copying `cordis.patch.yml` alone does not carry the audio. After uninstalling, at most the last file stays behind (a few hundred KB).
 - **Hand-edited config**: preferences live in the profile's `cordis.patch.yml`; values must match the schema (volume 0–100, a preset id, `HH:MM` times) or the plugin declines to load — just fix the value. The settings UI only ever writes valid values.
-- **Upgrades are installed by the package manager, not by the plugin**: 1.8.0 removed the self-installer (writing files in place never updated the profile's lockfile, so the next plugin install silently restored the old version). The update row still checks npm and reports a newer version, then gives the shortest route for your shell: **0.2.2 and later click Update in the Plugins panel**; 0.2.1 and earlier uninstall and add again; a web profile runs `dsh plugin add`.
+- **Upgrades are installed by the package manager, not by the plugin**: 1.8.0 removed the self-installer (writing files in place never updated the profile's lockfile, so the next plugin install silently restored the old version). The update row still checks npm and its mainland mirror and reports a newer version, then gives the shortest route for your shell: **0.2.2 and later click Update in the Plugins panel**; 0.2.1 and earlier uninstall and add again; a web profile runs `dsh plugin add`.
 - **Versions up to 1.7.0** reach 1.8.0 through their own updater (1.8.0 keeps the same seven filenames), but that arrival is not registered with pnpm: reinstall once through the package manager as above and every later upgrade stays in place. Versions up to 1.6.9 cannot install a release that adds a file — their fixed whitelist refuses it safely; the same one-time reinstall fixes that too.
 - **Multiple windows** elect one page to speak (since 1.7.0): sounds, system notifications and repeat reminders therefore fire once for the whole GUI, not once per window. Title marks stay per-window, because each window has its own title. If the speaking page closes or crashes, another takes over within seconds.
 - **Where the macOS title mark shows up**: the Desktop hides the title-bar text by the platform's own convention (`titleBarStyle: "hiddenInset"`), so the mark is not drawn on the bar. It is still the window's real title, so it appears in the Window menu, the Mission Control / App Exposé window labels, and the Dock icon's window list ("Waiting for you <session> — DeepSeek Harness"). The switch works as usual, and the settings row says where to look; "Finished" is still unread news and retires when you return.
@@ -148,8 +148,8 @@ For anyone hacking on the code (exact details live in the source comments):
 
 ## 📜 Changelog
 
+- **v1.9.8** (2026-12-14) **Fix empty 403 on update check and focus / goal / sound routes under DSH 0.3.x; ask both registries for updates in parallel.** DSH 0.3's webServer already performs trust and credential checks before a route handler runs and passes the admitted Peer as the handler's third argument, so the plugin no longer repeats the `rejectionOf()` → `admit()` fence check: a request carrying a Peer proceeds directly, and only a Host without a Peer (0.2.x) falls back to the original check. All four routes (notification focus, update check, goal phase query, sound upload) use the new check. The update check now asks the npm official registry and the mainland mirror together and reports the newer answer, so a lagging mirror can no longer report a false "up to date". The per-source timeout rises from 10s to 15s; once one registry answers, the other gets at most 3 more seconds, after which its request is cancelled and recorded as `no answer in time`. When the check fails, the settings row lists each source's own reason (timeout / HTTP status / network error code) instead of one generic sentence, and the Host log records what each source returned.
 - **v1.9.7** (2026-11-27) **Works with DSH 0.2.3-alpha again** ([#8](https://github.com/BillCx330/dsh-plugin-notify-sounds/issues/8), thanks @zuosus). Two APIs changed shape: (1) the session status table became a service of its own and Cordis now rejects an undeclared member read, so the plugin threw `cannot get property "uiSession.sessionStatus" without inject` while loading; (2) `connection.requestRejection` was removed in favour of `admit`, and all four routes (focus / update check / goal phase / sound upload) authorize through it, so the first request would have failed. Both are resolved at runtime: read the status member the old way and fall back to the service, and prefer the old trust check, calling `admit` only when it is gone. 0.2.2 and earlier take the same paths they always did.
 - **v1.9.6** (2026-11-22) **"Only when away" now really means unfocused too, and the title alert works on macOS again** ([#6](https://github.com/BillCx330/dsh-plugin-notify-sounds/pull/6), [#7](https://github.com/BillCx330/dsh-plugin-notify-sounds/pull/7), thanks @jasonwentf). (1) That setting used to read visibility alone: a window sitting on screen while you typed in another app still counted as "visible" and stayed silent. It now shares the system notification's test — hidden **or** unfocused — and the row's own wording changed to "Only when you are away". (2) The macOS Desktop draws no title-bar text, so the title alert used to be disabled there outright; the window title still reaches the Window menu, Mission Control and the Dock's window list, so the switch is enabled again with a hint saying where to look. The macOS half was verified by the contributor; Windows behaviour is unchanged.
-- **v1.9.5** (2026-11-07) **Adapted to DSH 0.2.2-rc.1: the Settings glyph is back, at the size of its neighbours.** 0.2.2 wraps the nav glyph in a `<span>`, so the old "find the svg and replace it" patch no longer matched and the cell fell back to the default gear; that release also added the supported `settings.section.icon` slot, so the glyph is now a registered component. Its size was fixed along the way: the alarm clock was drawn in 17 units and rendered into a 16px slot, shrinking it 6% and thinning the stroke from 1.3px to 1.22px; the paths are now refitted to the 16 unit box, so the weight matches the rest of the nav. 0.2.1 keeps the DOM swap; both paths stay. The upgrade notes point at 0.2.2's in-place update, and the in-app update hint follows the DSH version: 0.2.2 and later just say "click Update", older builds still get the full uninstall-and-add steps. The README's marketplace-update bullet is gone.
 
-The other 39 versions are in [CHANGELOG.en.md](https://github.com/BillCx330/dsh-plugin-notify-sounds/blob/main/CHANGELOG.en.md).
+The other 40 versions are in [CHANGELOG.en.md](https://github.com/BillCx330/dsh-plugin-notify-sounds/blob/main/CHANGELOG.en.md).

@@ -389,6 +389,7 @@ globalThis.fetch = async (url, options) => {
 	fetchLog.push({ url: String(url), options });
 	const script = scripts.shift();
 	if (script === undefined) throw new Error('no scripted response left');
+	if (typeof script === 'function') return script();
 	if (script instanceof Error) throw script;
 	return script;
 };
@@ -418,7 +419,7 @@ const updateRoute = registeredRoutes.find((entry) => entry.path === host.UPDATE_
 assert.ok(updateRoute, 'the update check route is registered');
 assert.equal(updateRoute.kind, 'exact', 'the update check route is an exact match');
 assert.equal(client.UPDATE_CHECK_PATH, host.UPDATE_CHECK_PATH, 'the check route path matches between the halves');
-const callUpdate = async (req) => {
+const callUpdate = async (req, peer) => {
 	const res = {
 		statusCode: undefined,
 		headers: {},
@@ -430,21 +431,22 @@ const callUpdate = async (req) => {
 			this.ended = true;
 		},
 	};
-	await updateRoute.handler(req, res);
+	await updateRoute.handler(req, res, peer);
 	return res;
 };
 
 try {
-	// A good answer from the first registry.
-	scripts.push(registrySays('9.9.9'));
+	// Both registries are asked at once; the reported version is the newer answer.
+	scripts.push(registrySays('9.9.9'), registrySays('9.9.9'));
 	fetchLog.length = 0;
 	const fresh = await host.checkForUpdate({ force: true });
 	assert.equal(fresh.ok, true, 'a good answer is accepted');
 	assert.equal(fresh.latest, '9.9.9', 'the reported version is surfaced');
 	assert.equal(fresh.updateAvailable, true, 'a newer version marks updateAvailable');
-	assert.equal(fetchLog.length, 1, 'one request was made');
+	assert.equal(fetchLog.length, 2, 'both registries were asked');
 	assert.equal(fetchLog[0].url, 'https://registry.npmjs.org/dsh-plugin-notify-sounds/latest', 'the request goes to the pinned npm endpoint');
 	assert.equal(fetchLog[0].options.redirect, 'error', 'redirects are refused rather than followed');
+	assert.equal(fetchLog[1].url, 'https://registry.npmmirror.com/dsh-plugin-notify-sounds/latest', 'the mirror is asked alongside it');
 
 	// A fresh result is answered from memory.
 	fetchLog.length = 0;
@@ -458,10 +460,10 @@ try {
 
 	// Past the freshness window, a forced check asks again.
 	clock += 25 * 60 * 60 * 1000;
-	scripts.push(registrySays('9.9.9'));
+	scripts.push(registrySays('9.9.9'), registrySays('9.9.9'));
 	fetchLog.length = 0;
 	await host.checkForUpdate({ force: true });
-	assert.equal(fetchLog.length, 1, 'a forced check after the window asks again');
+	assert.equal(fetchLog.length, 2, 'a forced check after the window asks again');
 
 	// A failing registry falls through to the mirror.
 	clock += 25 * 60 * 60 * 1000;
@@ -472,6 +474,30 @@ try {
 	assert.equal(mirrored.ok, true, 'the mirror answers when the first registry fails');
 	assert.equal(fetchLog.length, 2, 'both registries were tried');
 	assert.equal(fetchLog[1].url, 'https://registry.npmmirror.com/dsh-plugin-notify-sounds/latest', 'the second request goes to the pinned mirror');
+
+	// The newer answer is reported even when it comes from the mirror, which syncs on its own schedule.
+	clock += 25 * 60 * 60 * 1000;
+	scripts.push(registrySays('9.9.8'), registrySays('9.9.9'));
+	assert.equal((await host.checkForUpdate({ force: true })).latest, '9.9.9', 'the newest of the two answers is reported');
+
+	// A registry that never answers gets only the grace period once the other has answered.
+	clock += 25 * 60 * 60 * 1000;
+	let rejectSlow;
+	scripts.push(() => new Promise((_, reject) => { rejectSlow = reject; }), registrySays('9.9.9'));
+	const graced = await host.checkForUpdate({ force: true });
+	assert.equal(graced.ok, true, 'the answering registry is enough');
+	assert.equal(graced.sources[0].error, 'no answer in time', 'the silent registry is named as such');
+	// Its late rejection after the grace period must not rewrite the cached result.
+	rejectSlow(new Error('too late'));
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(graced.sources[0].error, 'no answer in time', 'a late failure does not rewrite the result');
+
+	// Each failed registry names its own reason, so the row can say what happened.
+	clock += 25 * 60 * 60 * 1000;
+	scripts.push(Object.assign(new TypeError('fetch failed'), { cause: { code: 'UND_ERR_CONNECT_TIMEOUT' } }), registryResponse({}, 503));
+	const reasons = await host.checkForUpdate({ force: true });
+	assert.equal(reasons.ok, false, 'two failed registries are a failed check');
+	assert.deepEqual(reasons.sources.map((source) => source.error), ['UND_ERR_CONNECT_TIMEOUT', 'HTTP 503'], 'each source names its own failure');
 
 	// An answer whose version does not parse is not believed. The check reads
 	// the version and nothing else — there is no archive to vet any more.
@@ -503,18 +529,24 @@ try {
 	// The route: fence, method gate, and one JSON answer.
 	rejectionFor = () => 401;
 	assert.equal((await callUpdate({ method: 'GET', url: '/notify-sounds/update/check' })).statusCode, 401, 'a fenced check is refused with 401');
+	// The webServer admitted this request and handed the route its Peer: the route does not refuse it again.
+	rejectionFor = () => 403;
+	clock += 25 * 60 * 60 * 1000;
+	scripts.push(registrySays('9.9.9'), registrySays('9.9.9'));
+	const admitted = await callUpdate({ method: 'GET', url: '/notify-sounds/update/check?force=1' }, { signal: new AbortController().signal });
+	assert.equal(admitted.statusCode, 200, 'a Peer the webServer admitted proceeds without a second fence check');
 	rejectionFor = () => undefined;
 	const wrongMethod = await callUpdate({ method: 'POST', url: '/notify-sounds/update/check' });
 	assert.equal(wrongMethod.statusCode, 405, 'a non-GET is refused with 405');
 	assert.equal(wrongMethod.headers.allow, 'GET', 'the 405 advertises GET');
 	clock += 25 * 60 * 60 * 1000;
-	scripts.push(registrySays('9.9.9'));
+	scripts.push(registrySays('9.9.9'), registrySays('9.9.9'));
 	fetchLog.length = 0;
 	const forced = await callUpdate({ method: 'GET', url: '/notify-sounds/update/check?force=1' });
 	assert.equal(forced.statusCode, 200, 'a check is answered 200');
 	assert.equal(forced.headers['content-type'], 'application/json', 'the answer is JSON');
-	assert.equal(fetchLog.length, 1, 'a forced check reaches the registry');
-	assert.ok(fetchLog[0].url.startsWith('https://registry.npmjs.org/'), 'and only ever talks to a pinned registry');
+	assert.equal(fetchLog.length, 2, 'a forced check reaches both registries');
+	assert.ok(fetchLog.every((entry) => /^https:\/\/registry\.npm(js|mirror)\.(org|com)\//.test(entry.url)), 'and only ever talks to a pinned registry');
 // --- Assertions: installation provenance (1.8.0) ---------------------------------
 // A tree installed by the plugin's own pre-1.8.0 updater looks right on disk
 // while the profile's lockfile still pins the old version. The check reports
@@ -543,7 +575,7 @@ try {
 		].join('\n'));
 		writeFileSync(join(installedRoot, 'package.json'), JSON.stringify({ version: '1.5.0' }));
 		clock += 25 * 60 * 60 * 1000;
-		scripts.push(registrySays('9.9.9'));
+		scripts.push(registrySays('9.9.9'), registrySays('9.9.9'));
 		const provenance = await host.checkForUpdate({ force: true, root: installedRoot });
 		assert.equal(provenance.current, '1.5.0', 'the running tree reports its version');
 		assert.equal(provenance.recorded, '1.0.0', 'the version the lockfile would restore is reported');
