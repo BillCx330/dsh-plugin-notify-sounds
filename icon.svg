@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">
+  <defs>
+    <linearGradient id="notify-sounds-icon" x1="7" y1="7" x2="29" y2="31" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#67C7FE"/>
+      <stop offset="1" stop-color="#3F77D8"/>
+    </linearGradient>
+  </defs>
+  <g stroke="url(#notify-sounds-icon)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="18" cy="19" r="10"/>
+    <path d="M18 13.5V19L22 21.5"/>
+    <path d="M9.5 10L7 7.5M26.5 10L29 7.5"/>
+    <path d="M11 28.5L9 31M25 28.5L27 31"/>
+  </g>
+</svg>
