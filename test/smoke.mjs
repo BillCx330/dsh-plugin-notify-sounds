@@ -3688,25 +3688,28 @@ assert.equal(fetchCalls[0].init.method, 'GET', 'the check is a GET');
 // Up to 0.2.2 `uiSession.sessionStatus` is a plain member. 0.2.3 registers it as
 // the `uiSession.sessionStatus` service and Cordis rejects the member read
 // unless that name is in `inject` (issue #8); 0.4 renames associated service
-// keys to `uiSession:sessionStatus`. The watcher asks for both spellings and
-// attaches once — this mock answers both (as 0.4's silent dot normalization
-// does) so a double attachment would be caught by the subscription count.
-{
+// keys to `uiSession:sessionStatus`. In 0.3 the colon request stays pending;
+// in 0.4 both spellings resolve. Answering both can mask a broken dot path.
+for (const version of ['0.3', '0.4']) {
 	let subscriptions = 0;
 	const table = {
 		getSnapshot: () => statusSnapshot,
 		subscribe(listener) {
 			subscriptions += 1;
-			statusListeners.push(listener);
-			return () => {
-				statusListeners = statusListeners.filter((entry) => entry !== listener);
-			};
+			return ctx.uiSession.sessionStatus.subscribe(listener);
 		},
 	};
 	const injected = [];
-	let fiberDisposed = false;
-	const ctx023 = {
+	const disposed = new Set();
+	const disposers = [];
+	const serviceCtx = {
 		...ctx,
+		effect(fn) {
+			const dispose = fn();
+			assert.equal(typeof dispose, 'function', `${version}: an effect body returns a disposer`);
+			disposers.push(dispose);
+			return dispose;
+		},
 		uiSession: {
 			get sessionStatus() {
 				throw new Error('cannot get property "uiSession.sessionStatus" without inject');
@@ -3714,34 +3717,40 @@ assert.equal(fetchCalls[0].init.method, 'GET', 'the check is a GET');
 		},
 		inject(names, callback) {
 			injected.push(names);
-			callback({ ...ctx023, uiSession: { sessionStatus: table } });
+			if (version === '0.4' || names.includes('uiSession.sessionStatus')) {
+				callback({ ...serviceCtx, uiSession: { sessionStatus: table } });
+			}
 			// Real Cordis returns a Fiber: a thenable that also owns `dispose`.
 			// Returning the callback's result here (as the old mock did) hides
 			// the invalid-effect bug this replay exists to pin.
 			const fiber = {
 				dispose() {
-					fiberDisposed = true;
+					disposed.add(names);
 				},
 			};
 			fiber.then = (resolve) => resolve(fiber);
 			return fiber;
 		},
 	};
-	const disposers = [];
-	ctx023.effect = (fn) => {
-		const dispose = fn();
-		assert.equal(typeof dispose, 'function', '0.2.3: an effect body returns a disposer');
-		disposers.push(dispose);
-		return dispose;
-	};
-	exports.apply(ctx023);
+	form.value = baseValue();
+	scheduled.length = 0;
+	publish([['service', { running: true }]]);
+	exports.apply(serviceCtx);
 	assert.deepEqual(injected, [
 		['uiSession', 'uiSession:sessionStatus'],
 		['uiSession', 'uiSession.sessionStatus'],
 	], 'the watcher asks for the 0.4 colon key and the old dot key');
-	assert.equal(subscriptions, 1, 'both spellings resolving to one service still attach only once');
+	assert.equal(subscriptions, 1, `${version}: exactly one status watcher attaches`);
+	assert.equal(scheduled.length, 0, `${version}: the running baseline is silent`);
+	publish([['service', { running: false, completionUnread: true }]]);
+	assert.deepEqual(
+		scheduled.map((osc) => osc.frequency.events[0].value),
+		exports.SOUND_PRESETS.ding.notes.map((note) => note.freq),
+		`${version}: running → idle plays exactly one Ding`,
+	);
 	for (const dispose of disposers) dispose();
-	assert.equal(fiberDisposed, true, 'disposing the effect releases the injected fibers');
+	assert.equal(statusListeners.length, 0, `${version}: disposal removes the status watcher`);
+	assert.deepEqual(disposed, new Set(injected), `${version}: disposal releases both fibers, even pending ones`);
 }
 
 // --- Assertions: plugin-page bundle matching uses rows first ----------------
