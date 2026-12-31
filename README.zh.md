@@ -40,7 +40,7 @@
 
 设置页遵循 DSH 自身的设计体系：行几何与间隔沿用官方设计令牌，并按类别分为五张带边框的圆角卡片——**提示音与音量**、**自定义音频**、**提醒方式**、**重复与静音**、**更新**——与 DSH 官方设置页保持一致。音效选择器复刻官方 `Menu` 下拉的样式与键盘交互，图标沿用同一套图形语言；控件直接实现在插件内，不依赖 DSH 尚未稳定的客户端组件包，DSH 升级不会让设置页空白。
 
-![提示音设置页：提示音、音量与自定义音频](https://raw.githubusercontent.com/BillCx330/dsh-plugin-notify-sounds/main/docs/images/settings.png)
+![提示音设置页：提示音、音量与自定义音频](https://raw.githubusercontent.com/BillCx330/dsh-plugin-notify-sounds/main/docs/images/settings-sounds-audio.png)
 
 *提示音选择、音量与自定义音频。*
 
