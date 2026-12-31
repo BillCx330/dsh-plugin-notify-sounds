@@ -40,6 +40,10 @@ Walk away from the window without missing anything: an OS notification when the 
 
 The settings page follows DSH's own design system: rows use the official design tokens and geometry, and are grouped into five bordered cards with category headings — **Sounds and volume**, **Custom audio**, **Alert behavior**, **Repeat and quiet hours**, and **Updates** — matching the look of DSH's own settings pages. The sound picker follows the compact `Menu` styling and keyboard behavior, icons match the same artwork family, and controls are implemented inside the plugin rather than importing DSH's unstable Client packages, so a DSH update cannot blank the section.
 
+![Notification sounds settings page](https://raw.githubusercontent.com/BillCx330/dsh-plugin-notify-sounds/main/docs/images/settings.png)
+
+*The grouped settings page (Chinese UI shown; all labels are localized).*
+
 More details about every feature live in the plugin's Overview: [DETAIL.md](docs/DETAIL.md).
 
 ## 💡 Why
