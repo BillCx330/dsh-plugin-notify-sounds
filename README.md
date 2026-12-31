@@ -6,6 +6,7 @@
 [![npm version](https://img.shields.io/npm/v/dsh-plugin-notify-sounds.svg)](https://www.npmjs.com/package/dsh-plugin-notify-sounds)
 [![npm downloads](https://img.shields.io/npm/dm/dsh-plugin-notify-sounds.svg)](https://www.npmjs.com/package/dsh-plugin-notify-sounds)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![test](https://github.com/BillCx330/dsh-plugin-notify-sounds/actions/workflows/test.yml/badge.svg)](https://github.com/BillCx330/dsh-plugin-notify-sounds/actions/workflows/test.yml)
 
 English | [中文](README.zh.md)
 
@@ -13,10 +14,13 @@ English | [中文](README.zh.md)
 
 Walk away from the window without missing anything: an OS notification when the window is minimised, covered, or merely unfocused (**click it to jump back**), and — while the page is hidden — a "Waiting for you" / "Finished" mark on the window title (the taskbar on Windows; the Window menu, Mission Control and the Dock's window list on macOS). Once you have seen it, the plugin goes quiet — it will not nag you like an alarm clock.
 
-**Quick install**: DSH → **Plugins** in the left sidebar → **Add plugin** → paste `dsh-plugin-notify-sounds@1.9.9` → **Install** → restart DSH.  
-(Keep the version number: pnpm's `minimumReleaseAge` resolves a bare name to the previous release during the first 24 hours.)
+**Quick start**
 
-**Contents**: [Features](#-what-it-can-do) · [Settings](#-settings) · [Install](#-install) · [Upgrading](#-upgrading) · [Compatibility & limits](#-compatibility--platform-behaviour) · [Development](#-development) · [Changelog](#-changelog)
+1. **Install**: DSH → **Plugins** in the left sidebar → **Add plugin** → paste `dsh-plugin-notify-sounds@1.9.9` → **Install** → restart DSH. (Keep the version: pnpm's `minimumReleaseAge` resolves a bare name to the previous release during the first 24 hours.)
+2. **Tune**: open **Settings → Sounds** (or **Plugins → this plugin → Settings**), choose sounds and press **Preview**.
+3. **Stay reachable**: enable **System notifications**, **Window title alert** or repeat reminders as needed.
+
+**Contents**: [Features](#-what-it-can-do) · [Settings](#-settings) · [Install](#-install) · [Upgrading](#-upgrading) · [Compatibility & limits](#-compatibility--platform-behaviour) · [FAQ](#-faq) · [Development](#-development) · [Changelog](#-changelog)
 
 ## ✨ What it can do
 
@@ -123,9 +127,16 @@ The update row also warns when the running version differs from the version reco
 
 ### Compatibility
 
-- **DSH versions**: 0.2.1 through 0.4.x, declared in `engines.dsh` as `>=0.2.1-0 <0.5.0-0` (prereleases such as 0.4.0-rc.2 are included).
+DSH **0.2.1 through 0.4.x** is supported (`engines.dsh: >=0.2.1-0 <0.5.0-0`, including prereleases such as 0.4.0-rc.2).
+
+| DSH version | What it supports |
+|---|---|
+| 0.2.1 | Sounds, settings page and alerts; legacy route auth; nav glyph falls back to the default gear |
+| 0.2.2 | Adds the official `settings.section.icon` slot and in-place updates from the Plugins panel (registry installs) |
+| 0.2.3–0.3.x | Route admission through `Peer` (`principal.kind === "owner"`); session status as its own service (legacy dot key) |
+| 0.4.x | Full support: plugin page icon/title/description/Overview, Plugins-page Settings tab, `uiSession:sessionStatus`, owner-only route checks |
+
 - **Plugin page metadata (DSH 0.4+)**: `icon.svg`, `locale/en.json` and `locale/zh.json` provide the localized title, description and icon; `docs/DETAIL.md` / `docs/DETAIL.zh.md` provide the Overview guide. Older shells ignore these files.
-- **Nav glyph**: uses the `settings.section.icon` slot on 0.2.2 and later; on 0.2.1 it falls back to the official gear.
 - **Upgrading from very old versions**: installations up to **1.6.9** cannot install a release that adds files (their fixed seven-file whitelist refuses it safely). Since 1.9.9 ships `locale/`, `docs/DETAIL*.md` and `icon.svg`, reinstall once through the package manager; the old version keeps working until then.
 
 ### Platform behaviour
@@ -145,6 +156,23 @@ The update row also warns when the running version differs from the version reco
 - **Multiple windows** elect one page to speak (since 1.7.0): sounds, system notifications and repeat reminders fire once for the whole GUI, not once per window. Title marks stay per-window. If the speaking page closes, another takes over immediately; after a crash, within about 15–20 seconds.
 - **Upgrading from v1.0.0**: since v1.1.0 approvals and questions are separate tracks, so questions default to "Chime" instead of "Bell" — change it back in settings if you prefer.
 
+## ❓ FAQ
+
+**No sound?**
+Check the master switch and volume, quiet hours, and **Only when you are away** (a focused window stays quiet in that mode). If a custom clip cannot be read (deleted, or quarantined by antivirus), its alert falls back to the preset default — re-add the clip if needed. Also check the system output device.
+
+**Clicking a notification does not return to the window?**
+Click-to-return is verified on Windows. On macOS/Linux it uses the system deep link and is unverified; third-party wrappers such as DSH NEXT do not register `dsh://` or expose a focus API. A window hidden to the tray goes through the deep link and can take 0.5–1.5s; on the welcome screen the link may do nothing. See [Platform behaviour](#platform-behaviour).
+
+**Why is there no Update button for this plugin?**
+The in-place Update button applies to packages installed from npm/registry. A local-directory or Git install has no registry version to update; reinstall the desired version with `dsh plugin --profile <profile> add <package>@<version>`.
+
+**I uninstalled it — are my settings and clips gone?**
+No: preferences and the audio library live in the profile (`cordis.patch.yml` and `notify-sounds/sounds/`) and return on reinstall. Delete `notify-sounds/sounds/` yourself to free space.
+
+**Why can't an old version (≤1.6.9) update itself?**
+Those releases only recognise the original seven files; 1.9.9 adds `locale/`, `docs/DETAIL*.md` and `icon.svg`. Reinstall once through the package manager.
+
 ## 🧩 How it works
 
 For anyone hacking on the code (exact details live in the source comments):
@@ -161,9 +189,10 @@ For anyone hacking on the code (exact details live in the source comments):
 
 ## 🧪 Development
 
-From a repository checkout, the test suite needs no DSH installation or network access — the Host suite uses the real schema library, and the Client suite runs against a stubbed Module Loader and DOM. CI runs it on Node.js 24 and 26:
+From a repository checkout on Node.js 24 or 26, install dependencies once with `npm install`. The test suite itself needs no DSH installation or network access — the Host suite uses the real schema library, and the Client suite runs against a stubbed Module Loader and DOM. CI runs it on Node.js 24 and 26:
 
 ```sh
+npm install
 npm test
 ```
 
@@ -177,3 +206,7 @@ Latest release **v1.9.9** (2026-12-29):
 - **Hardening & fixes**: owner-only route auth, async sound storage, safer migrations and updates, plus the latest review fixes.
 
 Full history: [CHANGELOG.en.md](https://github.com/BillCx330/dsh-plugin-notify-sounds/blob/main/CHANGELOG.en.md).
+
+## 📄 License
+
+MIT © BillCx330. Icon artwork adapted from DSH is covered by its MIT notice in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -6,6 +6,7 @@
 [![npm version](https://img.shields.io/npm/v/dsh-plugin-notify-sounds.svg)](https://www.npmjs.com/package/dsh-plugin-notify-sounds)
 [![npm downloads](https://img.shields.io/npm/dm/dsh-plugin-notify-sounds.svg)](https://www.npmjs.com/package/dsh-plugin-notify-sounds)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![test](https://github.com/BillCx330/dsh-plugin-notify-sounds/actions/workflows/test.yml/badge.svg)](https://github.com/BillCx330/dsh-plugin-notify-sounds/actions/workflows/test.yml)
 
 [English](README.md) | 中文
 
@@ -13,10 +14,13 @@
 
 人不在窗口前也不怕：最小化、被遮挡、或只是切到别的窗口，都会弹系统通知（**点击即回到窗口**）；页面隐藏时，窗口标题还会亮出「待处理 / 已完成」（Windows 显示在任务栏，macOS 显示在「窗口」菜单 / Mission Control / Dock 窗口列表）。你回来看过一眼之后，它就闭嘴——不会像闹钟一样反复催你。
 
-**快速安装**：DSH → 左侧栏「插件」→ **添加插件** → 粘贴 `dsh-plugin-notify-sounds@1.9.9` → **安装** → 重启 DSH。  
-（请带上版本号：pnpm 的 `minimumReleaseAge` 会把发布不满 24 小时的版本解析回上一版。）
+**快速开始**
 
-**目录**：[功能](#-它能做什么) · [设置](#-设置) · [安装](#-安装) · [升级](#-升级) · [兼容与平台](#-兼容与平台行为) · [开发](#-开发与测试) · [更新记录](#-更新记录)
+1. **安装**：DSH → 左侧栏「插件」→ **添加插件** → 粘贴 `dsh-plugin-notify-sounds@1.9.9` → **安装** → 重启 DSH。（请带上版本号：pnpm 的 `minimumReleaseAge` 会把发布不满 24 小时的版本解析回上一版。）
+2. **调整**：打开 **设置 → 提示音**（或 **插件 → 本插件 → 设置**），选择音效并点 **试听**。
+3. **保持在线感**：按需打开 **系统通知**、**窗口标题提醒** 或重复提醒。
+
+**目录**：[功能](#-它能做什么) · [设置](#-设置) · [安装](#-安装) · [升级](#-升级) · [兼容与平台](#-兼容与平台行为) · [常见问题](#-常见问题) · [开发](#-开发与测试) · [更新记录](#-更新记录)
 
 ## ✨ 它能做什么
 
@@ -123,9 +127,16 @@ dsh plugin --profile <你的 profile> add ./dsh-plugin-notify-sounds
 
 ### 兼容性
 
-- **DSH 版本**：支持 0.2.1 至 0.4.x（`engines.dsh` 声明为 `>=0.2.1-0 <0.5.0-0`，因此 0.4.0-rc.2 这类预发布版也能安装）。
+支持 DSH **0.2.1 至 0.4.x**（`engines.dsh: >=0.2.1-0 <0.5.0-0`，0.4.0-rc.2 这类预发布版也能安装）。
+
+| DSH 版本 | 支持情况 |
+|---|---|
+| 0.2.1 | 提示音、设置页与提醒可用；路由走旧版鉴权；导航图标回落为默认齿轮 |
+| 0.2.2 | 增加官方 `settings.section.icon` 插槽，支持在插件页就地更新（registry 安装） |
+| 0.2.3–0.3.x | 路由通过 `Peer` 鉴权（`principal.kind === "owner"`）；会话状态拆为独立服务（旧 dot key） |
+| 0.4.x | 完整支持：插件页图标/标题/简介/概述、插件页「设置」标签页、`uiSession:sessionStatus`、owner-only 路由鉴权 |
+
 - **插件页展示信息（DSH 0.4+）**：`icon.svg`、`locale/en.json` 和 `locale/zh.json` 提供本地化标题、简介与图标；`docs/DETAIL.md` / `docs/DETAIL.zh.md` 提供插件详情页「概述」标签中的使用说明。0.4 之前的宿主会忽略这些内容。
-- **导航小图标**：0.2.2 起走官方 `settings.section.icon` 插槽；0.2.1 没有这个插槽，会回落为官方齿轮（仅影响外观）。
 - **从很老版本升级**：**1.6.9 及更早**无法安装新增文件的版本（固定七文件白名单会安全拒绝）。1.9.9 为插件页新增了 `locale/`、`docs/DETAIL*.md` 和 `icon.svg`，这些很旧的安装需要通过包管理器重装一次；重装前旧版本仍可正常使用。
 
 ### 平台行为
@@ -145,6 +156,23 @@ dsh plugin --profile <你的 profile> add ./dsh-plugin-notify-sounds
 - **多窗口**：提示音、系统通知和重复提醒由同一个 GUI 的所有页面选出一个「发声页」来发（1.7.0 起），所以同一个事件只响一次；窗口标题标记仍是每个窗口各自一份，因为它们各自有标题。发声页关闭后由其他页面立即接管；若是崩溃，约 15–20 秒内接管。
 - **从 v1.0.0 升级**：自 v1.1.0 起审批与提问是两条独立轨道，所以提问默认是「风铃」而不是「双音铃」；想恢复可在设置中修改。
 
+## ❓ 常见问题
+
+**没有声音？**
+检查总开关与音量、静音时段，以及 **仅在你离开时提示**（开启时当前窗口有焦点不会响）。自定义音频文件读不到（被删除或被杀毒软件隔离）时，会回退到该项默认音效，必要时重新添加音频。也请检查系统输出设备。
+
+**点击系统通知没回到窗口？**
+点击回窗在 Windows 已验证；macOS / Linux 走系统深链且未验证；DSH NEXT 等第三方封装不注册 `dsh://` 也没有聚焦 API。窗口关到托盘时会经过深链，可能慢 0.5–1.5 秒；欢迎页上深链可能不生效。详见 [平台行为](#平台行为)。
+
+**插件页为什么没有「更新」按钮？**
+就地更新适用于通过 npm/registry 安装的包。本地目录或 Git 安装没有 registry 版本可更新，请用 `dsh plugin --profile <profile> add <包名>@<版本>` 重新安装所需版本。
+
+**卸载后设置和音频还在吗？**
+在：偏好和音频库保存在 profile 里（`cordis.patch.yml` 与 `notify-sounds/sounds/`），重装会自动恢复。想释放空间可自行删除 `notify-sounds/sounds/`。
+
+**旧版本（≤1.6.9）为什么不能自动更新？**
+那些版本只认最初七个文件；1.9.9 新增了 `locale/`、`docs/DETAIL*.md` 与 `icon.svg`，需要通过包管理器重装一次。
+
 ## 🧩 设计与实现
 
 给想改代码的人看的要点（实现细节以源码注释为准）：
@@ -161,9 +189,10 @@ dsh plugin --profile <你的 profile> add ./dsh-plugin-notify-sounds
 
 ## 🧪 开发与测试
 
-在仓库检出目录中运行测试不需要安装 DSH，也不访问网络——Host 测试使用真实 schema 库，Client 测试在桩化的 Module Loader 与 DOM 中运行。CI 在 Node.js 24 与 26 上运行：
+在 Node.js 24 或 26 下克隆仓库后，先运行一次 `npm install` 安装依赖。测试本身不需要 DSH 环境，也不访问网络——Host 测试使用真实 schema 库，Client 测试在桩化的 Module Loader 与 DOM 中运行。CI 在 Node.js 24 与 26 上运行：
 
 ```sh
+npm install
 npm test
 ```
 
@@ -177,3 +206,7 @@ npm test
 - **加固与修复**：owner-only 路由鉴权、异步音频存储、更稳妥的迁移与更新检查，以及本轮复核修复。
 
 完整历史见 [CHANGELOG.md](https://github.com/BillCx330/dsh-plugin-notify-sounds/blob/main/CHANGELOG.md)。
+
+## 📄 许可
+
+MIT © BillCx330。图标沿用 DSH 图标素材的 MIT 授权，详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
