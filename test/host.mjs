@@ -1095,7 +1095,7 @@ for (const filename of ['README.md', 'README.zh.md']) {
 
 // The display metadata has to stay tied to the version and to real files.
 assert.ok(packedFiles.includes('docs/DETAIL.md') && packedFiles.includes('docs/DETAIL.zh.md'), 'package.json files names the two detail docs explicitly');
-assert.ok(!packedFiles.includes('docs'), 'the whole docs directory is not packed (mac-title-flash.md stays internal)');
+assert.ok(!packedFiles.includes('docs'), 'the whole docs directory is not packed (only the DETAIL docs are published)');
 assert.ok(packedFiles.includes('THIRD_PARTY_NOTICES.md'), 'third-party notices are packed');
 for (const [localeFile, detail] of [['en.json', 'docs/DETAIL.md'], ['zh.json', 'docs/DETAIL.zh.md']]) {
 	const meta = JSON.parse(readFileSync(join(root, 'locale', localeFile), 'utf8'))?.meta;
@@ -1110,16 +1110,15 @@ const changelogEn = changelogEntries('CHANGELOG.en.md');
 assert.equal(changelogZh.length, changelogEn.length, 'both changelogs have the same number of entries');
 assert.ok(changelogZh[0].startsWith(`- **v${ownManifest.version}**`), 'the Chinese changelog top entry is the version being shipped');
 assert.ok(changelogEn[0].startsWith(`- **v${ownManifest.version}** (20`), 'the English changelog top entry is the version being shipped');
-for (const [readme, changelog, pattern] of [
-	['README.md', changelogEn, /The other (\d+) versions are in/u],
-	['README.zh.md', changelogZh, /更早的 (\d+) 个版本见/u],
+// Each README carries a short release highlight for the shipped version and
+// links to the full changelog instead of repeating the giant changelog entry.
+for (const [readme, changelogName] of [
+	['README.md', 'CHANGELOG.en.md'],
+	['README.zh.md', 'CHANGELOG.md'],
 ]) {
 	const text = readFileSync(join(root, readme), 'utf8');
-	const displayed = text.split(/\r?\n/u).filter((line) => /^- \*\*v\d+\.\d+\.\d+/u.test(line)).length;
-	const matches = [...text.matchAll(new RegExp(pattern, 'gu'))];
-	assert.equal(matches.length, 1, `${readme}: has one "other versions" count`);
-	assert.equal(Number(matches[0][1]), changelog.length - displayed, `${readme}: the "other versions" count matches the changelog`);
-	assert.ok(text.includes(changelog[0]), `${readme}: the inline top changelog entry matches the changelog file`);
+	assert.ok(text.includes(`**v${ownManifest.version}**`), `${readme}: highlights the version being shipped`);
+	assert.ok(text.includes(changelogName), `${readme}: links to the full changelog`);
 }
 assert.ok(existsSync(join(root, 'THIRD_PARTY_NOTICES.md')), 'THIRD_PARTY_NOTICES.md exists');
 
