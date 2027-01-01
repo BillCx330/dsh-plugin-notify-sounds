@@ -12,13 +12,13 @@ English | [中文](README.zh.md)
 
 **A soft chime when the agent is waiting for you — or when it is done.**
 
-Walk away from the window without missing anything: an OS notification when the window is minimised, covered, or merely unfocused (**click it to jump back**), and — while the page is hidden — a "Waiting for you" / "Finished" mark on the window title (the taskbar on Windows; the Window menu, Mission Control and the Dock's window list on macOS). Once you have seen it, the plugin goes quiet — it will not nag you like an alarm clock.
+Walk away from the window without missing anything: an OS notification when the window is minimised, covered, or merely unfocused (**click it to jump back**); while the page is hidden, a "Waiting for you" / "Finished" mark on the window title (the taskbar on Windows; the Window menu, Mission Control and the Dock's window list on macOS); and on Windows Desktop an unread red dot on the DSH taskbar icon, with an optional count of the alerts collected while you were away. Once you have seen it, the plugin goes quiet — it will not nag you like an alarm clock.
 
 **Quick start**
 
-1. **Install**: DSH → **Plugins** in the left sidebar → **Add plugin** → paste `dsh-plugin-notify-sounds@1.9.9` → **Install** → restart DSH. (Keep the version: pnpm's `minimumReleaseAge` resolves a bare name to the previous release during the first 24 hours.)
+1. **Install**: DSH → **Plugins** in the left sidebar → **Add plugin** → paste `dsh-plugin-notify-sounds@1.10.0` → **Install** → restart DSH. (Keep the version: pnpm's `minimumReleaseAge` resolves a bare name to the previous release during the first 24 hours.)
 2. **Tune**: open **Settings → Sounds** (or **Plugins → this plugin → Settings**), choose sounds and press **Preview**.
-3. **Stay reachable**: enable **System notifications**, **Window title alert** or repeat reminders as needed.
+3. **Stay reachable**: enable **System notifications**, **Window title alert**, **Taskbar dot alert** or repeat reminders as needed.
 
 **Contents**: [Features](#-what-it-can-do) · [Settings](#-settings) · [Install](#-install) · [Upgrading](#-upgrading) · [Compatibility & limits](#-compatibility--platform-behaviour) · [FAQ](#-faq) · [Development](#-development) · [Changelog](#-changelog)
 
@@ -29,6 +29,7 @@ Walk away from the window without missing anything: an OS notification when the 
 | **Your decision is needed** | A chime when the agent raises an approval, a plan review, or a question — separate sounds for approvals and questions |
 | **Task finished** | A chime when a session goes from running to idle |
 | **Aware even when you are away** | An OS notification when the window is minimised, covered, or merely unfocused (body is the approval reason or the question itself; **click to return to the window**); while the page is hidden, a mark on the window title too (the taskbar on Windows; the Window menu, Mission Control and the Dock's window list on macOS) |
+| **Windows taskbar dot** | While you are away from DSH, an unread red dot overlays the DSH icon in the Windows taskbar; adjust its size in Settings (Small / Medium / Large, default Medium); turn on **Show the unread count in the dot** to draw the alerts collected while away (9+ above nine); cleared when you return to a visible, focused window; Windows Desktop only |
 | **Missed it? It reminds again** | Unanswered decisions re-ping every 1 / 5 / 15 / 30 minutes — and **stop for good once you have seen them**, even if you switch away again |
 | **Only what you care about** | Sub-agents (background tasks) are silent by default — only your own conversation is announced; enable them per your needs |
 | **Goal mode, only the final round** | Goals run several automatic rounds; optionally stay silent on intermediate rounds and chime once when the goal completes, pauses or is blocked. Long-running goals keep waiting (stepped backoff, up to 24 hours) instead of being dropped after 30 minutes |
@@ -38,9 +39,9 @@ Walk away from the window without missing anything: an OS notification when the 
 
 ## 🎨 Consistent with DSH's design language
 
-The settings page follows DSH's own design system: rows use the official design tokens and geometry, and are grouped into five bordered cards with category headings — **Sounds and volume**, **Custom audio**, **Alert behavior**, **Repeat and quiet hours**, and **Updates** — matching the look of DSH's own settings pages. The sound picker follows the compact `Menu` styling and keyboard behavior, icons match the same artwork family, and controls are implemented inside the plugin rather than importing DSH's unstable Client packages, so a DSH update cannot blank the section.
+The settings page follows DSH's own design system: rows use the official design tokens and geometry, and are grouped into six bordered cards with category headings — **Sounds and volume**, **Custom audio**, **Alert behavior**, **Taskbar dot**, **Repeat and quiet hours**, and **Updates** — matching the look of DSH's own settings pages. The sound picker follows the compact `Menu` styling and keyboard behavior, icons match the same artwork family, and controls are implemented inside the plugin rather than importing DSH's unstable Client packages, so a DSH update cannot blank the section.
 
-![Notification sounds settings page](https://raw.githubusercontent.com/BillCx330/dsh-plugin-notify-sounds/main/docs/images/settings.png)
+![Notification sounds settings page](https://raw.githubusercontent.com/BillCx330/dsh-plugin-notify-sounds/main/docs/images/settings-v1.10.0.png)
 
 *The grouped settings page (Chinese UI shown; all labels are localized).*
 
@@ -62,11 +63,11 @@ Or upload your own audio (mp3 / wav / ogg / m4a / flac, up to 15s and 3 MB each,
 
 Settings → **Sounds** (between General and Models). In DSH 0.4 the same settings page also appears directly on the **Plugins** page in this plugin's **Settings** tab (and via the component row's **Configure** page), all sharing one configuration. Features are grouped into bordered cards:
 
-**Sounds and volume** · **Custom audio** · **Alert behavior** · **Repeat and quiet hours** · **Updates**
+**Sounds and volume** · **Custom audio** · **Alert behavior** · **Taskbar dot** · **Repeat and quiet hours** · **Updates**
 
-master switch and volume · per-trigger sounds with preview · sub-agent alerts · goal-final-only alerts · system notifications · window title alert · repeat interval · quiet hours · only-when-you-are-away mode · up to three named clips of your own · update checks (upgrades happen in the Plugins panel)
+master switch and volume · per-trigger sounds with preview · sub-agent alerts · goal-final-only alerts · system notifications · window title alert · taskbar dot switch, unread count and dot size (Small / Medium / Large) · repeat interval · quiet hours · only-when-you-are-away mode · up to three named clips of your own · update checks (upgrades happen in the Plugins panel)
 
-Out of the box only sounds are on: master switch on at volume 30, with Bell for approvals, Chime for questions and Ding for completion. System notifications, the window title alert, repeat reminders, quiet hours, away-only mode, goal-final-only alerts and sub-agent alerts are off by default; automatic update checks are on.
+Out of the box only sounds are on: master switch on at volume 30, with Bell for approvals, Chime for questions and Ding for completion. System notifications, the window title alert, the taskbar dot, its count, repeat reminders, quiet hours, away-only mode, goal-final-only alerts and sub-agent alerts are off by default; the taskbar dot size defaults to Medium; automatic update checks are on.
 
 Everything applies immediately — no restart needed.
 
@@ -78,7 +79,7 @@ Everything applies immediately — no restart needed.
 2. Paste the package name **with a version** (this plugin is published on [npm](https://www.npmjs.com/package/dsh-plugin-notify-sounds)):
 
    ```
-   dsh-plugin-notify-sounds@1.9.9
+   dsh-plugin-notify-sounds@1.10.0
    ```
 
    Do not drop the version: pnpm's `minimumReleaseAge` policy keeps a release younger than 24 hours out of automatic resolution, so the bare name resolves to the previous one. The current version is on [npm](https://www.npmjs.com/package/dsh-plugin-notify-sounds?activeTab=versions) and in [Releases](https://github.com/BillCx330/dsh-plugin-notify-sounds/releases).
@@ -100,7 +101,7 @@ dsh plugin --profile <your profile> add github:BillCx330/dsh-plugin-notify-sound
 **Release archive** — download the `.tgz` from [Releases](https://github.com/BillCx330/dsh-plugin-notify-sounds/releases) and install it by its **path on disk**:
 
 ```sh
-dsh plugin --profile <your profile> add ./dsh-plugin-notify-sounds-1.9.9.tgz
+dsh plugin --profile <your profile> add ./dsh-plugin-notify-sounds-1.10.0.tgz
 ```
 
 (`dsh plugin add` hands its argument straight to the package manager, so it takes a local file path — a download URL will not work.)
@@ -146,6 +147,7 @@ DSH **0.2.1 through 0.4.x** is supported (`engines.dsh: >=0.2.1-0 <0.5.0-0`, inc
 ### Platform behaviour
 
 - **Where the macOS title mark shows up**: the Desktop hides title-bar text by convention (`titleBarStyle: "hiddenInset"`), so the mark is not drawn on the bar. It is still the window's real title: it appears in the Window menu, Mission Control / App Exposé window labels, and the Dock icon's window list ("Waiting for you <session> — DeepSeek Harness"). The switch works as usual, and the settings row says where to look; "Finished" is still unread news and retires when you return.
+- **Windows taskbar dot**: Windows Desktop only, drawn by the system taskbar overlay at the taskbar button. Its own settings card offers Small / Medium / Large sizes (default Medium, with the number scaling along). Only alerts that actually fire while the page is hidden or unfocused are counted (repeat reminders do not add another count, and quiet hours, filtered sub-agents or the master switch exclude them); returning to a visible, focused window clears the count. Counts above nine render as `9+`, and with **Show the unread count in the dot** off only a plain red dot shows. A window closed to the tray has no taskbar button, so no dot is visible; turning the switch, its master switch off or uninstalling clears the overlay. macOS, Linux and browsers show the card as unavailable and keep the title mark and system notifications.
 - **Click-to-return**: fully implemented and tested on Windows; macOS / Linux fall back to the system deep link and are unverified.
 - **Window closed to the tray**: clicking a notification goes through the deep link so Electron can `show()` the window itself (otherwise the frame returns while the page stays paused) — about 0.5–1.5s slower. On the welcome screen the deep link may do nothing.
 - **Third-party desktop wrappers** (e.g. DSH NEXT) register no `dsh://` protocol and expose no focus API, so clicking a notification cannot return you to the window there — that gap is on the host side.
@@ -168,6 +170,9 @@ Check the master switch and volume, quiet hours, and **Only when you are away** 
 **Clicking a notification does not return to the window?**
 Click-to-return is verified on Windows. On macOS/Linux it uses the system deep link and is unverified; third-party wrappers such as DSH NEXT do not register `dsh://` or expose a focus API. A window hidden to the tray goes through the deep link and can take 0.5–1.5s; on the welcome screen the link may do nothing. See [Platform behaviour](#platform-behaviour).
 
+**No red dot on the Windows taskbar?**
+Check that you are on Windows Desktop and that both the master switch and **Taskbar dot alert** are on. The dot appears only while the page is hidden or the window is unfocused and an alert actually fires, and clears when you return to a visible, focused window; quiet hours temporarily hide it and restore a still-pending count afterwards. Adjust its size under Settings → Sounds → **Taskbar dot** (Small / Medium / Large). A window closed to the tray has no taskbar button, so there is nowhere to draw it.
+
 **Why is there no Update button for this plugin?**
 The in-place Update button applies to packages installed from npm/registry. A local-directory or Git install has no registry version to update; reinstall the desired version with `dsh plugin --profile <profile> add <package>@<version>`.
 
@@ -186,10 +191,11 @@ For anyone hacking on the code (exact details live in the source comments):
 - **Click-to-return**: a renderer cannot raise an OS window, so a click POSTs to the Host's fenced `/notify-sounds/focus` route and the Host raises it. On Windows the Host calls `user32.dll` through DSH's own bundled `koffi` (no new dependency, window calls only, no PowerShell — that shape trips security software and gets blamed on DSH); Desktop vs browser is derived from the `Origin` header, so a browser click never drags the Desktop window forward.
 - **Notification collapsing**: the `tag` is not handed to the platform (a superseded toast swallows clicks aimed at it); the plugin closes the old notification itself and holds every generation's object so a late click always has a handler.
 - **Title mark**: prefix add/remove only, so DSH's own title management is untouched; the written prefix is remembered verbatim, so a language switch neither stacks nor leaks it. "Finished" is unread news — set by a finish that happens while the page is hidden, retired when you return — not a standing idle fact, so it does not reappear on every later switch-away.
+- **Taskbar dot**: the Client accumulates an unread count only for alerts that actually fire (never repeat reminders) while the page is not visibly focused, clears it on return, and the elected leader page syncs it (including the chosen size) over the fenced `/notify-sounds/taskbar` route. The Host reuses DSH's bundled `koffi` to call `ole32` and `ITaskbarList3::SetOverlayIcon`, converting a 64×64 antialiased vector-digit PNG generated in memory into an `HICON` on the taskbar button; no Electron main process, PowerShell or helper process is involved, with icon caching across Small / Medium / Large sizes, window re-discovery, retry and graceful degradation.
 - **Quiet hours mean forgotten, not queued**: a decision or finish that arrives during the quiet range is not recorded at all — no sound, no notification, no title mark — and nothing that was missed overnight is delivered when the window ends.
 - **Cooldown and robustness**: the same trigger does not fire twice within 2s for the same session (a second conversation's decision still rings); volume is guarded with `Number.isFinite` (a hand-edited `.nan` falls back to the default); a refused write snaps the control back and shows an error row; toggles disable mid-write against double-tap races.
 - **The volume slider** is uncontrolled: dragging paints one CSS custom property and only the release commits, so it never stutters or snaps back.
-- **Theme and layout**: `--dsw-alias-*` tokens throughout; rows and cards follow the official settings geometry (five bordered groups); sound pickers implement the same compact dropdown locally so nothing scrolls sideways and no unstable Client package is imported.
+- **Theme and layout**: `--dsw-alias-*` tokens throughout; rows and cards follow the official settings geometry (six bordered groups, including the dedicated Taskbar dot card); sound pickers implement the same compact dropdown locally so nothing scrolls sideways and no unstable Client package is imported.
 
 ## 🧪 Development
 
@@ -202,12 +208,11 @@ npm test
 
 ## 📜 Changelog
 
-Latest release **v1.9.9** (2026-12-29):
+Latest release **v1.10.0** (2027-01-01):
 
-- **DSH 0.4 support**: dual settings entry points (Settings and Plugins page), plugin page metadata (`icon.svg`, locale, Overview docs), compatibility with DSH 0.2.1–0.4.x.
-- **Settings UI**: five bordered card groups matching DSH's official settings layout, polished controls, menus and accessibility.
-- **Goal mode**: active goals use stepped polling (2s / 10s / 30s, up to a 24-hour guard); 30-minute silent give-up applies only to consecutive failed reads, and returning to the page re-checks immediately.
-- **Hardening & fixes**: owner-only route auth, async sound storage, safer migrations and updates, plus the latest review fixes.
+- **Windows taskbar dot**: while you are away, overlay an unread red dot on the DSH taskbar icon, with its own settings card for the switch, optional unread count (`9+` above nine) and size (Small / Medium / Large, default Medium); counts real alerts and clears when you return.
+- **Implementation**: the Host calls `ITaskbarList3::SetOverlayIcon` through DSH's bundled `koffi`, with no PowerShell, helper process or new dependency; 64×64 antialiased vector-digit icons are generated and cached in memory.
+- **Platform**: Windows Desktop only, with unavailable hints elsewhere; copy, tests and docs updated.
 
 Full history: [CHANGELOG.en.md](https://github.com/BillCx330/dsh-plugin-notify-sounds/blob/main/CHANGELOG.en.md).
 

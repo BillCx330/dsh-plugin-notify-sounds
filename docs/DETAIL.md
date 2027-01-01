@@ -12,6 +12,7 @@ Get a sound when the agent needs your decision (an approval, a plan review or a 
 - **🎵 Custom audio**: add up to three clips of your own (mp3 / wav / ogg / m4a / flac, at most 15 seconds and 3 MB each), rename them, preview them and assign them to any of the three alerts; if a clip cannot be read, that alert falls back to its default sound.
 - **💬 System notifications**: shown while the page is hidden (minimized, covered or in a background tab) or the window has lost focus — usually titled with the conversation name, with the approval reason or question as the body. Click one to return to the DSH window.
 - **🏷️ Window title alert**: while the page is hidden, prefixes the window title with "Waiting for you" or "Finished". On Windows it shows in the taskbar; on macOS, look in the Window menu, Mission Control or the Dock's window list. Cleared when you return.
+- **🔴 Windows taskbar dot**: while you are away from DSH, shows an unread red dot on the bottom-right of the DSH icon in the Windows taskbar; turn on **Show the unread count in the dot** to draw the alerts accumulated while away (9+ above nine), and choose Small / Medium / Large for the dot size (default Medium). Only alerts that actually fire count, repeat reminders do not add another count, and returning to a visible, focused window clears it. Windows Desktop only.
 - **🔁 Repeat unanswered decisions**: re-pings at 1 / 5 / 15 / 30 minute intervals while a decision stays unanswered; once you have seen it (it appeared while you were at the window, or you came back to it), it stops for good — even if you leave again.
 - **🌙 Quiet hours**: silence every alert during a daily time range (may wrap past midnight, e.g. 22:00–08:00). Alerts that arrive during the range are forgotten, not delivered afterwards.
 - **🚶 Only when you are away**: alerts only while the page is hidden or the window has lost focus, so a window you are working in stays quiet.
@@ -23,7 +24,7 @@ Get a sound when the agent needs your decision (an approval, a plan review or a 
 
 - Open **Settings → Sounds**, or go to **Plugins → this plugin → Settings** in the left sidebar. Both edit the same preferences, and changes apply immediately — no restart needed.
 - A master switch mutes everything, and the volume slider sets loudness in percent. Choose a sound for each of **Approval needed**, **Question asked** and **Task finished**; **Preview** lets you hear it first.
-- System notifications, the window title alert, repeat reminders, quiet hours, only-when-away, goal-final-only and sub-agent alerts each have their own switch.
+- System notifications, the window title alert, repeat reminders, quiet hours, only-when-away, goal-final-only and sub-agent alerts each have their own switch. The Windows taskbar dot lives in its own **Taskbar dot** settings card with the switch, unread count choice and Small / Medium / Large dot size; other platforms show an unavailable hint there.
 
 ## 🎵 Custom audio
 

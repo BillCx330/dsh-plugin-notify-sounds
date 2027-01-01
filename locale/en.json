@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Notification sounds",
-    "description": "Chime when the agent needs your decision or finishes a task, with built-in sounds, custom clips, and optional system notifications, window-title alerts and repeat reminders. Configure it in Settings → Sounds or on the Plugins page under this plugin's Settings tab.",
+    "description": "Chime when the agent needs your decision or finishes a task, with built-in sounds, custom clips, and optional system notifications, window-title alerts, a Windows taskbar unread dot with an optional count, and repeat reminders. Configure it in Settings → Sounds or on the Plugins page under this plugin's Settings tab.",
     "detail": "docs/DETAIL.md"
   }
 }

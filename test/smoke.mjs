@@ -27,9 +27,12 @@ const goalPhases = new Map();
 const goalUnavailable = new Set();
 const delayedGoalHolds = new Map();
 let soundMissing = false;
+/** Optional override for POST /notify-sounds/taskbar responses in badge tests. */
+let taskbarResponder = null;
 globalThis.fetch = (input, init) => {
 	fetchCalls.push({ input: String(input), init });
 	const target = String(input);
+	if (target === "/notify-sounds/taskbar" && taskbarResponder !== null) return taskbarResponder(init);
 	if (target.startsWith("/notify-sounds/sound")) {
 		const method = init?.method ?? "GET";
 		if (method === "POST") return Promise.resolve({ ok: true, json: () => Promise.resolve({ file: "a".repeat(64) + ".mp3" }) });
@@ -1031,6 +1034,7 @@ assert.deepEqual(exports.inject, ['uiSession', 'sessions', 'configForms', 'slots
 // --- Mock services ------------------------------------------------------------
 const localeRegistrations = [];
 let localeListeners = [];
+let activeLocale = 'zh';
 let statusListeners = [];
 let statusSnapshot = new Map();
 /** Session list rows, filled per test: `origin`/`parentId` classify sub-agents. */
@@ -1055,6 +1059,9 @@ const baseValue = () => ({
 	customSoundName: '',
 	systemNotify: false,
 	titleFlash: false,
+	taskbarBadge: false,
+	taskbarBadgeShowCount: false,
+	taskbarBadgeSize: 'medium',
 	renotify: false,
 	renotifyMinutes: 5,
 	quietHours: false,
@@ -1109,7 +1116,7 @@ const ctx = {
 			return (key, params) => {
 				if (key === 'nav') return '提示音';
 				const registered = localeRegistrations.filter((entry) => entry.ns === ns).at(-1);
-				const template = registered?.dicts?.zh?.[key] ?? key;
+				const template = registered?.dicts?.[activeLocale]?.[key] ?? key;
 				if (params === undefined) return template;
 				return template.replace(/\{(\w+)\}/g, (match, name) => (name in params ? String(params[name]) : match));
 			};
@@ -1348,22 +1355,22 @@ flushEffects();
 assert.equal(tree.type, 'div');
 assert.equal(tree.children[0].type, 'h2', 'the title is a heading like the shipped sections');
 const groups = tree.children.filter((child) => child.type === 'section');
-assert.equal(groups.length, 5, 'five categorized groups render, each with a bordered card');
+assert.equal(groups.length, 6, 'six categorized groups render, each with a bordered card');
 assert.deepEqual(
 	groups.map((group) => group.children[0].children[0]),
-	['group.sounds', 'group.custom', 'group.alerts', 'group.repeat', 'group.update'],
-	'each card has its category heading',
+	['group.sounds', 'group.custom', 'group.alerts', 'group.taskbar', 'group.repeat', 'group.update'],
+	'each card has its category heading, with the taskbar dot in its own group',
 );
 assert.ok(
 	groups.every((group) => group.children[1].props.className === 'dsh-notify-sounds-card'),
 	'every group body uses the shared card style (border + radius + fill tokens)',
 );
 const rows = groups.flatMap((group) => group.children[1].children.filter(Boolean));
-assert.equal(rows.length, 15, 'fifteen rows render: the custom-sound row is always there');
+assert.equal(rows.length, 18, 'eighteen rows render: the custom-sound row is always there');
 assert.deepEqual(
 	rows.map((row) => row.props.key),
-	['enabled', 'volume', 'decision', 'question', 'completion', 'custom', 'subagent', 'goalFinalOnly', 'systemNotify', 'titleFlash', 'onlyWhenHidden', 'renotify', 'quiet', 'updateAutoCheck', 'update'],
-	'row order grouped by category: sounds, custom audio, alert behavior, repeat/quiet, updates',
+	['enabled', 'volume', 'decision', 'question', 'completion', 'custom', 'subagent', 'goalFinalOnly', 'systemNotify', 'titleFlash', 'onlyWhenHidden', 'taskbarBadge', 'taskbarBadgeShowCount', 'taskbarBadgeSize', 'renotify', 'quiet', 'updateAutoCheck', 'update'],
+	'row order grouped by category: sounds, custom audio, alert behavior, taskbar dot, repeat/quiet, updates',
 );
 
 // --- Assertions: the macOS Desktop keeps the title switch ---------------------
@@ -1438,6 +1445,78 @@ const macBrowserRow = titleRow(renderSettings());
 assert.equal(rowSwitch(macBrowserRow).props.disabled, false, 'the switch is enabled in a macOS browser tab too');
 assert.equal(textUnder(macBrowserRow, 'dsh-notify-sounds-rowDescription'), 'titleFlash.description', 'a macOS browser tab keeps the ordinary description');
 assert.equal(textUnder(macBrowserRow, 'dsh-notify-sounds-hint'), undefined, 'and adds no macOS hint');
+
+// Taskbar badge rows: only the Windows Desktop can show a taskbar overlay.
+const rowByKey = (rendered, key) => rendered.children
+	.filter((child) => child.type === 'section')
+	.flatMap((group) => group.children[1].children.filter(Boolean))
+	.find((row) => row.props.key === key);
+const switchFor = (row, label) => {
+	let found;
+	walkElements(row, (element) => {
+		if (element.type === 'button' && element.props.role === 'switch' && element.props['aria-label'] === label) found = element;
+	});
+	return found;
+};
+Object.defineProperty(globalThis, 'navigator', {
+	value: {
+		platform: 'Win32',
+		userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) @deepseek-ai/dsh-desktop/0.4.0 Electron/33.2.0 Safari/537.36',
+	},
+	configurable: true,
+	writable: true,
+});
+form.value = { ...baseValue(), taskbarBadge: false, taskbarBadgeShowCount: false };
+const winSettings = renderSettings();
+const winBadgeRow = rowByKey(winSettings, 'taskbarBadge');
+const winCountRow = rowByKey(winSettings, 'taskbarBadgeShowCount');
+const winSizeRow = rowByKey(winSettings, 'taskbarBadgeSize');
+assert.ok(winBadgeRow && winCountRow && winSizeRow, 'the Windows Desktop renders both taskbar badge switches and its size row in the taskbar group');
+assert.equal(switchFor(winBadgeRow, 'taskbarBadge.title').props.disabled, false, 'the taskbar badge switch is enabled on the Windows Desktop');
+assert.equal(textUnder(winBadgeRow, 'dsh-notify-sounds-rowDescription'), 'taskbarBadge.description', 'the taskbar row describes the dot');
+assert.equal(textUnder(winBadgeRow, 'dsh-notify-sounds-hint'), undefined, 'no unsupported hint on Windows');
+assert.equal(switchFor(winCountRow, 'taskbarBadgeShowCount.title').props.disabled, true, 'the count switch waits for the main taskbar switch');
+const sizeRadiosOff = [];
+walkElements(winSizeRow, (element) => {
+	if (element.type === 'button' && element.props.role === 'radio') sizeRadiosOff.push(element);
+});
+assert.equal(sizeRadiosOff.length, 3, 'the size row offers three choices');
+assert.ok(sizeRadiosOff.every((radio) => radio.props.disabled === true), 'the size choices wait for the main taskbar switch');
+form.value = { ...baseValue(), taskbarBadge: true, taskbarBadgeShowCount: true, taskbarBadgeSize: 'medium' };
+const winSettingsOn = renderSettings();
+const winCountRowOn = rowByKey(winSettingsOn, 'taskbarBadgeShowCount');
+assert.equal(switchFor(winCountRowOn, 'taskbarBadgeShowCount.title').props.disabled, false, 'the count switch enables with the main taskbar switch');
+assert.equal(switchFor(winCountRowOn, 'taskbarBadgeShowCount.title').props['aria-checked'], true, 'and reflects its stored value');
+const winSizeRowOn = rowByKey(winSettingsOn, 'taskbarBadgeSize');
+const sizeRadios = [];
+walkElements(winSizeRowOn, (element) => {
+	if (element.type === 'button' && element.props.role === 'radio') sizeRadios.push(element);
+});
+assert.deepEqual(
+	sizeRadios.map((radio) => radio.children.flat(Infinity).filter((child) => typeof child === 'string').join('')),
+	['taskbarBadgeSize.small', 'taskbarBadgeSize.medium', 'taskbarBadgeSize.large'],
+	'the size options are localized in order',
+);
+assert.equal(sizeRadios.find((radio) => radio.props['aria-checked'] === true)?.children.flat(Infinity).join(''), 'taskbarBadgeSize.medium', 'the stored medium size is selected');
+const writesBeforeSize = formWrites.length;
+sizeRadios.find((radio) => radio.children.flat(Infinity).join('') === 'taskbarBadgeSize.large').props.onClick();
+assert.ok(formWrites.slice(writesBeforeSize).some((write) => write.field === 'taskbarBadgeSize' && write.value === 'large'), 'picking a size writes the field');
+form.value = baseValue();
+
+// Everywhere else the rows stay visible but disabled with a platform hint.
+Object.defineProperty(globalThis, 'navigator', {
+	value: {
+		platform: 'MacIntel',
+		userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) @deepseek-ai/dsh-desktop/0.2.2 Electron/33.2.0 Safari/537.36',
+	},
+	configurable: true,
+	writable: true,
+});
+const macTaskbarRow = rowByKey(renderSettings(), 'taskbarBadge');
+assert.ok(macTaskbarRow, 'the taskbar row renders on other platforms');
+assert.equal(switchFor(macTaskbarRow, 'taskbarBadge.title').props.disabled, true, 'but is disabled outside the Windows Desktop');
+assert.equal(textUnder(macTaskbarRow, 'dsh-notify-sounds-hint'), 'taskbarBadge.unsupported', 'and says it is Windows Desktop only');
+form.value = baseValue();
 // Node 21+ owns `globalThis.navigator`; older runtimes have no descriptor to
 // restore, and `defineProperty(globalThis, 'navigator', undefined)` throws.
 if (navigatorDescriptor === undefined) delete globalThis.navigator;
@@ -2285,6 +2364,291 @@ scheduled.length = 0;
 checkAt(400000);
 assert.equal(scheduled.length, 0, 'a watched page is not re-pinged even past the interval');
 document.visibilityState = 'visible';
+
+// --- Assertions: Windows taskbar badge ------------------------------------------
+// The badge counts real alerts fired while the page is away, ignores repeat
+// reminders and watched events, and clears when the user returns.
+{
+	Object.defineProperty(globalThis, 'navigator', {
+		value: {
+			platform: 'Win32',
+			userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) @deepseek-ai/dsh-desktop/0.4.0 Electron/33.2.0 Safari/537.36',
+		},
+		configurable: true,
+		writable: true,
+	});
+	globalThis.localStorage = undefined;
+	globalThis.BroadcastChannel = undefined;
+	const settleBadges = async () => {
+		await new Promise((resolve) => { setTimeout(resolve, 10); });
+	};
+	const taskbarCalls = () => fetchCalls.filter((call) => call.input === '/notify-sounds/taskbar');
+	const taskbarPayloads = () => taskbarCalls().map((call) => JSON.parse(call.init.body));
+
+	document.visibilityState = 'hidden';
+	focusState = false;
+	form.value = { ...baseValue(), taskbarBadge: true, taskbarBadgeShowCount: true };
+	notifyForm();
+	await settleBadges();
+	fetchCalls.length = 0;
+
+	sessionRowsById.badge1 = { origin: 'main' };
+	publish([['badge1', { running: true, pendingInteraction: undefined, completionUnread: false }]]);
+	await settleBadges();
+	fetchCalls.length = 0;
+	publish([['badge1', { running: true, pendingInteraction: { kind: 'approval', key: 'badge-q1' }, completionUnread: false }]]);
+	await settleBadges();
+	assert.deepEqual(
+		taskbarPayloads(),
+		[{ shown: true, count: 1, showCount: true, size: 'medium', description: '1 条未读提醒' }],
+		'a pending decision while away shows the numbered badge',
+	);
+
+	sessionRowsById.badge2 = { origin: 'main' };
+	publish([
+		['badge1', { running: true, pendingInteraction: { kind: 'approval', key: 'badge-q1' }, completionUnread: false }],
+		['badge2', { running: true, pendingInteraction: undefined, completionUnread: false }],
+	]);
+	await settleBadges();
+	fetchCalls.length = 0;
+	publish([
+		['badge1', { running: true, pendingInteraction: { kind: 'approval', key: 'badge-q1' }, completionUnread: false }],
+		['badge2', { running: false, pendingInteraction: undefined, completionUnread: true }],
+	]);
+	await settleBadges();
+	assert.deepEqual(
+		taskbarPayloads().at(-1),
+		{ shown: true, count: 2, showCount: true, size: 'medium', description: '2 条未读提醒' },
+		'a completion while away adds to the count',
+	);
+
+	// Turning the number off keeps the dot and its count; turning it back on
+	// restores the numbered icon.
+	fetchCalls.length = 0;
+	form.value = { ...form.value, taskbarBadgeShowCount: false };
+	notifyForm();
+	await settleBadges();
+	assert.deepEqual(
+		taskbarPayloads().at(-1),
+		{ shown: true, count: 2, showCount: false, size: 'medium', description: '有未读提醒' },
+		'count off sends the plain-dot state without losing the count',
+	);
+	fetchCalls.length = 0;
+	form.value = { ...form.value, taskbarBadgeShowCount: true };
+	notifyForm();
+	await settleBadges();
+	assert.deepEqual(
+		taskbarPayloads().at(-1),
+		{ shown: true, count: 2, showCount: true, size: 'medium', description: '2 条未读提醒' },
+		'count back on restores the numbered badge',
+	);
+	fetchCalls.length = 0;
+	form.value = { ...form.value, taskbarBadgeSize: 'large' };
+	notifyForm();
+	await settleBadges();
+	assert.deepEqual(
+		taskbarPayloads().at(-1),
+		{ shown: true, count: 2, showCount: true, size: 'large', description: '2 条未读提醒' },
+		'changing the dot size sends the new size without losing the count',
+	);
+	fetchCalls.length = 0;
+	form.value = { ...form.value, taskbarBadgeSize: 'medium' };
+	notifyForm();
+	await settleBadges();
+	assert.deepEqual(
+		taskbarPayloads().at(-1),
+		{ shown: true, count: 2, showCount: true, size: 'medium', description: '2 条未读提醒' },
+		'changing the size back sends medium again',
+	);
+
+	// A transient 503 must not be mistaken for a confirmed delivery: the same
+	// state is retried on the next sync, and a later state change still sends.
+	taskbarResponder = () => Promise.resolve({ ok: false, status: 503 });
+	fetchCalls.length = 0;
+	form.value = { ...form.value, taskbarBadgeShowCount: false };
+	notifyForm();
+	await settleBadges();
+	assert.deepEqual(
+		taskbarPayloads().at(-1),
+		{ shown: true, count: 2, showCount: false, size: 'medium', description: '有未读提醒' },
+		'the first attempt after a 503 is still sent',
+	);
+	assert.equal(taskbarPayloads().length, 1, 'the 503 attempt is recorded once');
+	fetchCalls.length = 0;
+	taskbarResponder = null;
+	notifyForm();
+	await settleBadges();
+	assert.deepEqual(
+		taskbarPayloads().at(-1),
+		{ shown: true, count: 2, showCount: false, size: 'medium', description: '有未读提醒' },
+		'a failed payload is retried on the next sync',
+	);
+	fetchCalls.length = 0;
+	form.value = { ...form.value, taskbarBadgeShowCount: true };
+	notifyForm();
+	await settleBadges();
+	assert.deepEqual(
+		taskbarPayloads().at(-1),
+		{ shown: true, count: 2, showCount: true, size: 'medium', description: '2 条未读提醒' },
+		'a state change after recovery is delivered normally',
+	);
+
+	// A rejected fetch is treated the same way and does not lock out retries.
+	taskbarResponder = () => Promise.reject(new Error('offline'));
+	fetchCalls.length = 0;
+	form.value = { ...form.value, taskbarBadgeSize: 'large' };
+	notifyForm();
+	await settleBadges();
+	assert.equal(taskbarPayloads().length, 1, 'the rejected attempt is recorded');
+	fetchCalls.length = 0;
+	taskbarResponder = null;
+	notifyForm();
+	await settleBadges();
+	assert.deepEqual(
+		taskbarPayloads().at(-1),
+		{ shown: true, count: 2, showCount: true, size: 'large', description: '2 条未读提醒' },
+		'the rejected payload retries after the network recovers',
+	);
+	fetchCalls.length = 0;
+	form.value = { ...form.value, taskbarBadgeSize: 'medium' };
+	notifyForm();
+	await settleBadges();
+
+	// A -> B -> A while A is still in flight: returning to A must replace the
+	// queued stale B, otherwise B is sent after A succeeds and overwrites it.
+	let releaseQueuedA;
+	taskbarResponder = () => new Promise((resolve) => { releaseQueuedA = resolve; });
+	fetchCalls.length = 0;
+	form.value = { ...form.value, taskbarBadgeShowCount: false };
+	notifyForm();
+	assert.equal(taskbarPayloads().length, 1, 'A is in flight');
+	form.value = { ...form.value, taskbarBadgeSize: 'large' };
+	notifyForm();
+	form.value = { ...form.value, taskbarBadgeSize: 'medium' };
+	notifyForm();
+	releaseQueuedA({ ok: true });
+	await settleBadges();
+	assert.equal(taskbarPayloads().length, 1, 'returning to A drops the queued stale B');
+	assert.deepEqual(
+		taskbarPayloads().at(-1),
+		{ shown: true, count: 2, showCount: false, size: 'medium', description: '有未读提醒' },
+		'the final taskbar state remains A',
+	);
+	taskbarResponder = null;
+	fetchCalls.length = 0;
+	form.value = { ...form.value, taskbarBadgeShowCount: true };
+	notifyForm();
+	await settleBadges();
+
+	// Quiet hours hide the dot without discarding the pending count, and the
+	// repeat reminder must not add to it.
+	const now = new Date();
+	const quietStart = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+	const quietEnd = `${String(new Date(now.getTime() - 60000).getHours()).padStart(2, '0')}:${String(new Date(now.getTime() - 60000).getMinutes()).padStart(2, '0')}`;
+	fetchCalls.length = 0;
+	form.value = { ...form.value, quietHours: true, quietStart, quietEnd };
+	notifyForm();
+	await settleBadges();
+	assert.equal(taskbarPayloads().at(-1).shown, false, 'quiet hours hide the badge');
+	fetchCalls.length = 0;
+	form.value = { ...form.value, quietHours: false, renotify: true, renotifyMinutes: 1 };
+	notifyForm();
+	await settleBadges();
+	assert.deepEqual(
+		taskbarPayloads().at(-1),
+		{ shown: true, count: 2, showCount: true, size: 'medium', description: '2 条未读提醒' },
+		'leaving quiet hours restores the preserved count',
+	);
+	const callsBeforeReminder = taskbarCalls().length;
+	checkAt(130000);
+	await settleBadges();
+	assert.equal(taskbarCalls().length, callsBeforeReminder, 'a repeat reminder does not increment the badge');
+	form.value = { ...form.value, renotify: false };
+	notifyForm();
+	await settleBadges();
+
+	// Returning to the visible, focused window clears the badge; events while
+	// watched never add to it.
+	fetchCalls.length = 0;
+	document.visibilityState = 'visible';
+	focusState = true;
+	dispatchDocumentEvent('visibilitychange');
+	await settleBadges();
+	assert.deepEqual(
+		taskbarPayloads().at(-1),
+		{ shown: false, count: 0, showCount: false, size: 'medium', description: '' },
+		'returning to the window clears the taskbar badge',
+	);
+	fetchCalls.length = 0;
+	sessionRowsById.badge3 = { origin: 'main' };
+	publish([['badge3', { running: true, pendingInteraction: undefined, completionUnread: false }]]);
+	await settleBadges();
+	fetchCalls.length = 0;
+	publish([['badge3', { running: true, pendingInteraction: { kind: 'approval', key: 'badge-q3' }, completionUnread: false }]]);
+	await settleBadges();
+	assert.equal(taskbarPayloads().length, 0, 'a decision seen while watched does not badge');
+
+	// Leaving again starts from zero; turning the feature off clears it.
+	document.visibilityState = 'hidden';
+	focusState = false;
+	fetchCalls.length = 0;
+	sessionRowsById.badge4 = { origin: 'main' };
+	publish([['badge4', { running: true, pendingInteraction: undefined, completionUnread: false }]]);
+	await settleBadges();
+	fetchCalls.length = 0;
+	publish([['badge4', { running: false, pendingInteraction: undefined, completionUnread: true }]]);
+	await settleBadges();
+	assert.deepEqual(
+		taskbarPayloads().at(-1),
+		{ shown: true, count: 1, showCount: true, size: 'medium', description: '1 条未读提醒' },
+		'a fresh away period counts from zero',
+	);
+	for (let index = 5; index <= 13; index += 1) {
+		const id = `badge${index}`;
+		sessionRowsById[id] = { origin: 'main' };
+		publish([[id, { running: true, pendingInteraction: undefined, completionUnread: false }]]);
+		await settleBadges();
+		publish([[id, { running: false, pendingInteraction: undefined, completionUnread: true }]]);
+		await settleBadges();
+	}
+	assert.deepEqual(
+		taskbarPayloads().at(-1),
+		{ shown: true, count: 10, showCount: true, size: 'medium', description: '9+ 条未读提醒' },
+		'counts above nine send the real count with a 9+ description',
+	);
+	activeLocale = 'en';
+	for (const listener of [...localeListeners]) listener();
+	await settleBadges();
+	assert.deepEqual(
+		taskbarPayloads().at(-1),
+		{ shown: true, count: 10, showCount: true, size: 'medium', description: '9+ unread notifications' },
+		'a language switch forces a resend with the English description',
+	);
+	activeLocale = 'zh';
+	for (const listener of [...localeListeners]) listener();
+	await settleBadges();
+	fetchCalls.length = 0;
+	form.value = { ...form.value, taskbarBadge: false };
+	notifyForm();
+	await settleBadges();
+	assert.equal(taskbarPayloads().at(-1).shown, false, 'turning the taskbar badge off clears it');
+	const callsBeforeReenable = taskbarPayloads().length;
+	form.value = { ...form.value, taskbarBadge: true };
+	notifyForm();
+	await settleBadges();
+	assert.ok(taskbarPayloads().slice(callsBeforeReenable).every((payload) => payload.shown === false), 'turning it back on does not resurrect the cleared count');
+	fetchCalls.length = 0;
+
+	form.value = baseValue();
+	notifyForm();
+	document.visibilityState = 'visible';
+	focusState = true;
+	dispatchDocumentEvent('visibilitychange');
+	await settleBadges();
+	fetchCalls.length = 0;
+	if (navigatorDescriptor === undefined) delete globalThis.navigator;
+	else Object.defineProperty(globalThis, 'navigator', navigatorDescriptor);
+}
 
 // --- Assertions: new presets ----------------------------------------------------
 scheduled.length = 0;
@@ -3517,13 +3881,16 @@ assert.equal(fetchCalls[0].init.method, 'GET', 'the check is a GET');
 		}
 	};
 	const first = exports.createAlertLeader();
-	const second = exports.createAlertLeader();
+	let leaderPromotions = 0;
+	const second = exports.createAlertLeader(() => { leaderPromotions += 1; });
 	assert.equal(first.isLeader(), true, 'the first page takes the role');
 	assert.equal(second.isLeader(), false, 'a second page of the same GUI stays silent');
+	assert.equal(leaderPromotions, 0, 'a follower does not fire the leader callback');
 	second.refresh();
 	assert.equal(second.isLeader(), false, 'refreshing while the claim is fresh does not steal it');
 	first.dispose();
 	assert.equal(second.isLeader(), true, 'a channel release broadcast lets the survivor take over immediately');
+	assert.equal(leaderPromotions, 1, 'becoming the leader fires the callback once for resync');
 	assert.ok(store.get('dsh-notify-sounds:leader').length > 0, 'and the new leader writes its claim');
 	second.dispose();
 	// A holder that died — closed, crashed, frozen — leaves a claim nobody
@@ -3682,6 +4049,139 @@ assert.equal(fetchCalls[0].init.method, 'GET', 'the check is a GET');
 	globalThis.BroadcastChannel = undefined;
 	store.clear();
 	peers.clear();
+}
+
+// --- Taskbar badge: leader handoff and teardown with an in-flight clear -------
+{
+	const savedNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+	Object.defineProperty(globalThis, 'navigator', {
+		value: {
+			platform: 'Win32',
+			userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) @deepseek-ai/dsh-desktop/0.4.0 Electron/33.2.0 Safari/537.36',
+		},
+		configurable: true,
+		writable: true,
+	});
+	const settle = async () => {
+		await new Promise((resolve) => { setTimeout(resolve, 10); });
+	};
+	const badgeCalls = () => fetchCalls.filter((call) => call.input === '/notify-sounds/taskbar');
+	const badgePayloads = () => badgeCalls().map((call) => JSON.parse(call.init.body));
+	const makePage = () => {
+		const disposers = [];
+		const listeners = new Set();
+		let snapshot = new Map();
+		const table = {
+			getSnapshot: () => snapshot,
+			subscribe(listener) {
+				listeners.add(listener);
+				return () => listeners.delete(listener);
+			},
+		};
+		exports.apply({
+			...ctx,
+			effect(fn) {
+				const dispose = fn();
+				disposers.push(dispose);
+				return dispose;
+			},
+			uiSession: { sessionStatus: table },
+		});
+		return {
+			set(rows) {
+				snapshot = new Map(rows);
+				for (const listener of [...listeners]) listener();
+			},
+			dispose() {
+				for (const dispose of [...disposers].reverse()) dispose();
+			},
+		};
+	};
+
+	// Two pages (two windows) share the election. The follower accumulates an
+	// unread alert without posting; when the leader closes and it is promoted,
+	// it immediately publishes that accumulated count.
+	{
+		const store = new Map();
+		const peers = new Set();
+		globalThis.localStorage = {
+			getItem: (key) => (store.has(key) ? store.get(key) : null),
+			setItem: (key, value) => void store.set(key, String(value)),
+			removeItem: (key) => void store.delete(key),
+		};
+		globalThis.BroadcastChannel = class {
+			constructor() {
+				this.onmessage = null;
+				peers.add(this);
+			}
+			postMessage(data) {
+				for (const peer of peers) if (peer !== this) peer.onmessage?.({ data });
+			}
+			close() {
+				peers.delete(this);
+			}
+		};
+		document.visibilityState = 'hidden';
+		focusState = false;
+		form.value = { ...baseValue(), taskbarBadge: true, taskbarBadgeShowCount: true };
+		const pageA = makePage();
+		const pageB = makePage();
+		await settle();
+		fetchCalls.length = 0;
+		sessionRowsById.handoff1 = { origin: 'main' };
+		pageB.set([['handoff1', { running: true, pendingInteraction: undefined, completionUnread: false }]]);
+		await settle();
+		pageB.set([['handoff1', { running: false, pendingInteraction: undefined, completionUnread: true }]]);
+		await settle();
+		assert.equal(badgeCalls().length, 0, 'a follower accumulates unread without posting to the Host');
+		pageA.dispose();
+		await settle();
+		assert.deepEqual(
+			badgePayloads().at(-1),
+			{ shown: true, count: 1, showCount: true, size: 'medium', description: '1 条未读提醒' },
+			'promotion to leader immediately publishes the follower\'s accumulated count',
+		);
+		pageB.dispose();
+		await settle();
+		fetchCalls.length = 0;
+		globalThis.localStorage = undefined;
+		globalThis.BroadcastChannel = undefined;
+		document.visibilityState = 'visible';
+		focusState = true;
+	}
+
+	// If a clear request is still in flight when the page unloads (even when a
+	// previous clear was already confirmed), dispose must still send a
+	// keepalive clear so the unload does not abort the only pending clear.
+	{
+		globalThis.localStorage = undefined;
+		globalThis.BroadcastChannel = undefined;
+		document.visibilityState = 'visible';
+		focusState = true;
+		form.value = { ...baseValue(), taskbarBadge: true, taskbarBadgeShowCount: true };
+		const page = makePage();
+		await settle();
+		let releaseHung;
+		taskbarResponder = () => new Promise((resolve) => { releaseHung = resolve; });
+		fetchCalls.length = 0;
+		activeLocale = 'en';
+		for (const listener of [...localeListeners]) listener();
+		assert.equal(badgeCalls().length, 1, 'the forced clear request is in flight');
+		assert.notEqual(badgeCalls()[0].init.keepalive, true, 'the regular clear does not use keepalive');
+		page.dispose();
+		const keepaliveClear = badgeCalls().find((call) => call.init?.keepalive === true);
+		assert.ok(keepaliveClear, 'dispose sends a keepalive clear while a clear request is still in flight');
+		assert.deepEqual(JSON.parse(keepaliveClear.init.body), { shown: false, count: 0, showCount: false, size: 'medium', description: '' }, 'the keepalive clear carries the clear payload');
+		releaseHung?.({ ok: true });
+		await settle();
+		taskbarResponder = null;
+		activeLocale = 'zh';
+		fetchCalls.length = 0;
+	}
+
+	form.value = baseValue();
+	if (savedNavigator === undefined) delete globalThis.navigator;
+	else Object.defineProperty(globalThis, 'navigator', savedNavigator);
 }
 
 // --- Assertions: the status table is a service since 0.2.3, colon-keyed since 0.4 ---

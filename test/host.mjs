@@ -64,6 +64,8 @@ assert.equal(client.UPDATE_CHECK_PATH, host.UPDATE_CHECK_PATH, 'the check route 
 // 1.8.2 changed what it reads). A silent mismatch would bring back the
 // every-round chime, with nothing in the UI to explain it.
 assert.equal(client.GOAL_PHASE_PATH, host.GOAL_PHASE_PATH, 'the goal route path matches between the halves');
+assert.equal(client.TASKBAR_PATH, host.TASKBAR_PATH, 'the taskbar badge route path matches between the halves');
+assert.deepEqual([...client.TASKBAR_BADGE_SIZES], [...host.TASKBAR_BADGE_SIZES], 'the taskbar badge size ids match between the halves');
 // Every time the schema can accept, the Client parser must read correctly:
 // the two spellings drift independently, and a value the Host accepts but
 // the Client cannot parse would break quiet hours silently.
@@ -93,6 +95,11 @@ assert.equal(defaults.subagentAlerts.get(), false, 'sub-agent alerts default off
 assert.equal(defaults.onlyWhenHidden.get(), false, 'only-when-hidden defaults off');
 assert.equal(defaults.systemNotify.get(), false, 'system notifications default off');
 assert.equal(defaults.titleFlash.get(), false, 'the title mark defaults off');
+assert.equal(defaults.taskbarBadge.get(), false, 'the taskbar badge defaults off');
+assert.equal(defaults.taskbarBadgeShowCount.get(), false, 'the taskbar badge count defaults off');
+assert.equal(defaults.taskbarBadgeSize.get(), 'medium', 'the taskbar badge size defaults to medium');
+assert.equal(host.Config({ taskbarBadgeSize: 'large' }).taskbarBadgeSize.get(), 'large', 'the taskbar badge size accepts large');
+assert.throws(() => host.Config({ taskbarBadgeSize: 'huge' }), /huge/, 'an unknown taskbar badge size is refused');
 assert.equal(defaults.renotify.get(), false, 'repeat reminders default off');
 assert.equal(defaults.renotifyMinutes.get(), 5, 'the repeat interval defaults to 5 minutes');
 assert.equal(defaults.quietHours.get(), false, 'quiet hours default off');
@@ -208,6 +215,143 @@ assert.equal(host.windowTitle({
 }, 1), 'A', 'a bogus copied count including a NUL stops at the first NUL');
 assert.equal(host.windowTitle({ GetWindowTextLengthW: () => 0, GetWindowTextW: () => 0 }, 1), '', 'a window without a title reads as empty');
 
+// --- Assertions: taskbar badge helpers and controller ---------------------------
+assert.equal(host.taskbarBadgeLabel(1, true), '1', 'a small count is drawn as one digit');
+assert.equal(host.taskbarBadgeLabel(9, true), '9', 'nine still fits');
+assert.equal(host.taskbarBadgeLabel(10, true), '9+', 'above nine the tiny overlay shows 9+');
+assert.equal(host.taskbarBadgeLabel(3, false), 'dot', 'count off draws the plain dot');
+assert.equal(host.taskbarBadgeLabel(0, true), 'dot', 'zero count falls back to the plain dot');
+const validTaskbarState = { shown: true, count: 3, showCount: true, size: 'medium', description: '3 条未读提醒' };
+assert.deepEqual(host.parseTaskbarRequest(validTaskbarState), validTaskbarState, 'a valid badge update is accepted');
+for (const invalid of [
+	null,
+	[],
+	{},
+	{ ...validTaskbarState, shown: 'yes' },
+	{ ...validTaskbarState, showCount: 1 },
+	{ ...validTaskbarState, size: 'huge' },
+	{ ...validTaskbarState, count: -1 },
+	{ ...validTaskbarState, count: 10000 },
+	{ ...validTaskbarState, count: 1.5 },
+	{ ...validTaskbarState, description: 'x'.repeat(257) },
+	{ ...validTaskbarState, description: 'a\0b' },
+]) {
+	assert.equal(host.parseTaskbarRequest(invalid), undefined, `invalid taskbar state ${JSON.stringify(invalid)} is refused`);
+}
+const dotPng = host.renderTaskbarBadgePng('dot');
+assert.ok(Buffer.isBuffer(dotPng) && dotPng.length > 0, 'the dot icon renders bytes');
+assert.deepEqual([...dotPng.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10], 'the icon is a PNG');
+assert.equal(dotPng.readUInt32BE(16), 64, 'the PNG is 64px wide');
+assert.equal(dotPng.readUInt32BE(20), 64, 'the PNG is 64px tall');
+const onePng = host.renderTaskbarBadgePng('1');
+const ninePlusPng = host.renderTaskbarBadgePng('9+');
+assert.notDeepEqual(onePng, dotPng, 'the numbered icon differs from the plain dot');
+assert.notDeepEqual(ninePlusPng, onePng, '9+ differs from a single digit');
+assert.deepEqual(host.renderTaskbarBadgePng('9+'), ninePlusPng, 'icon rendering is deterministic');
+const smallPng = host.renderTaskbarBadgePng('1', 'small');
+const mediumPng = host.renderTaskbarBadgePng('1', 'medium');
+const largePng = host.renderTaskbarBadgePng('1', 'large');
+assert.deepEqual(host.renderTaskbarBadgePng('1'), mediumPng, 'the default size is medium');
+assert.notDeepEqual(smallPng, mediumPng, 'small and medium render different icons');
+assert.notDeepEqual(mediumPng, largePng, 'medium and large render different icons');
+assert.deepEqual(host.renderTaskbarBadgePng('1', 'bogus'), mediumPng, 'an unknown size falls back to medium');
+
+const badgeCalls = { icons: [], destroyed: [], overlays: [], lists: 0, released: 0, disposed: 0 };
+let failNextOverlay = false;
+let moveWindowOnFail = false;
+const fakeTaskbarNative = {
+	createIcon(png) {
+		const icon = { id: badgeCalls.icons.length + 1, png };
+		badgeCalls.icons.push(icon);
+		return icon;
+	},
+	destroyIcon(icon) {
+		badgeCalls.destroyed.push(icon);
+	},
+	createList() {
+		badgeCalls.lists += 1;
+		return {
+			setOverlay(hwnd, icon, description) {
+				if (failNextOverlay) {
+					failNextOverlay = false;
+					if (moveWindowOnFail) badgeWindow = 88;
+					return false;
+				}
+				badgeCalls.overlays.push({ hwnd, icon, description, list: badgeCalls.lists });
+				return true;
+			},
+			release() {
+				badgeCalls.released += 1;
+			},
+		};
+	},
+	dispose() {
+		badgeCalls.disposed += 1;
+	},
+};
+let badgeWindow = 77;
+const badgeController = host.createTaskbarBadgeController({
+	platform: 'win32',
+	resolveNative: () => fakeTaskbarNative,
+	findWindow: () => badgeWindow,
+	onWarn: () => {},
+});
+assert.equal(badgeController.apply(validTaskbarState), true, 'a badge update applies on Windows');
+assert.equal(badgeCalls.overlays.at(-1).hwnd, 77, 'the Desktop window handle is used');
+assert.equal(badgeCalls.overlays.at(-1).description, validTaskbarState.description, 'the description is forwarded');
+assert.equal(badgeCalls.icons.length, 1, 'one numbered HICON is created');
+assert.equal(badgeController.apply(validTaskbarState), true);
+assert.equal(badgeCalls.icons.length, 1, 'the same label reuses its cached HICON');
+assert.equal(badgeController.apply({ shown: true, count: 3, showCount: false, size: 'medium', description: '有未读提醒' }), true);
+assert.equal(badgeCalls.icons.length, 2, 'the plain dot gets its own HICON');
+assert.equal(badgeCalls.overlays.at(-1).icon, badgeCalls.icons.at(-1), 'the dot icon is attached');
+assert.equal(badgeController.apply({ shown: true, count: 12, showCount: true, size: 'medium', description: '9+ 条未读提醒' }), true);
+assert.equal(badgeCalls.icons.length, 3, 'counts above nine reuse the 9+ icon');
+assert.ok(badgeCalls.icons.at(-1).png.equals(ninePlusPng), 'the 9+ label renders the 9+ PNG');
+assert.equal(badgeController.apply({ ...validTaskbarState, size: 'large' }), true);
+assert.equal(badgeCalls.icons.length, 4, 'changing the size creates its own cached HICON');
+assert.ok(badgeCalls.icons.at(-1).png.equals(host.renderTaskbarBadgePng('3', 'large')), 'the large size uses the large render');
+badgeWindow = undefined;
+assert.equal(badgeController.apply(validTaskbarState), false, 'no window means no update');
+badgeWindow = 77;
+failNextOverlay = true;
+moveWindowOnFail = true;
+assert.equal(badgeController.apply({ shown: true, count: 1, showCount: true, size: 'medium', description: '1' }), true, 'a failed overlay attempt retries with a fresh taskbar object');
+assert.equal(badgeCalls.overlays.at(-1).hwnd, 88, 'the retry re-resolves the window handle');
+assert.equal(badgeCalls.overlays.at(-1).icon, badgeCalls.icons.at(-1), 'the retry still attaches the right icon');
+assert.equal(badgeCalls.released >= 1, true, 'the failed taskbar object is released before retrying');
+moveWindowOnFail = false;
+badgeWindow = 77;
+assert.equal(badgeController.apply({ shown: false, count: 0, showCount: false, size: 'medium', description: '' }), true, 'clearing sends an empty overlay');
+assert.equal(badgeCalls.overlays.at(-1).icon, null, 'clearing passes a null HICON');
+assert.equal(badgeCalls.overlays.at(-1).description, '', 'clearing passes an empty description');
+assert.equal(badgeController.apply({ shown: 'no' }), false, 'invalid states are refused');
+const iconCountBeforeDispose = badgeCalls.icons.length;
+badgeController.dispose();
+assert.equal(badgeCalls.overlays.at(-1).icon, null, 'disposing clears the overlay first');
+assert.equal(badgeCalls.destroyed.length, iconCountBeforeDispose, 'disposing destroys every cached HICON');
+assert.equal(badgeCalls.released >= 1, true, 'disposing releases the taskbar COM object');
+assert.equal(badgeCalls.disposed, 1, 'disposing uninitializes the native binding');
+assert.equal(badgeController.apply(validTaskbarState), false, 'applying after dispose is refused');
+badgeController.dispose();
+assert.equal(badgeCalls.disposed, 1, 'disposing twice is idempotent');
+const linuxBadge = host.createTaskbarBadgeController({ platform: 'linux', resolveNative: () => fakeTaskbarNative, findWindow: () => 1 });
+assert.equal(linuxBadge.apply(validTaskbarState), false, 'non-Windows platforms do nothing');
+assert.equal(linuxBadge.clear(), false, 'non-Windows clear does nothing');
+linuxBadge.dispose();
+let unusedResolutions = 0;
+const unusedBadge = host.createTaskbarBadgeController({
+	platform: 'win32',
+	resolveNative: () => {
+		unusedResolutions += 1;
+		return fakeTaskbarNative;
+	},
+	findWindow: () => 1,
+});
+unusedBadge.dispose();
+assert.equal(unusedResolutions, 0, 'disposing a never-used controller does not load native bindings');
+unusedBadge.dispose();
+
 // --- Assertions: focus route -----------------------------------------------------
 const configureCalls = [];
 const registeredRoutes = [];
@@ -252,7 +396,7 @@ const makeCtx = (options = {}) => ({
 
 host.apply(makeCtx());
 assert.deepEqual(configureCalls.map((call) => call.options), [{ auto: false }], 'the auto inventory page is suppressed');
-assert.equal(registeredRoutes.length, 4, 'four routes are registered: focus, update check, the goal phase read and the sound store');
+assert.equal(registeredRoutes.length, 5, 'five routes are registered: focus, taskbar badge, update check, the goal phase read and the sound store');
 const goalRoute = registeredRoutes.find((entry) => entry.path === host.GOAL_PHASE_PATH);
 assert.ok(goalRoute, 'the goal phase route is registered');
 assert.equal(goalRoute.kind, 'exact', 'the goal phase route is an exact match');
@@ -470,6 +614,71 @@ assert.ok(desktopLines.some((line) => line.includes('raising via xdg-open')), 'a
 assert.ok(!platformTimerDelays.includes(180), 'a non-Windows platform falls back without the 180ms native-retry waits');
 assert.ok(desktopLines.some((line) => line.includes('native raise unavailable')), 'the non-Windows fallback is logged as not attempted');
 assert.equal(process.platform, realPlatform, 'the platform mock is restored');
+
+// --- Assertions: taskbar badge route ---------------------------------------------
+const taskbarRoute = registeredRoutes.find((entry) => entry.path === host.TASKBAR_PATH);
+assert.ok(taskbarRoute, 'the taskbar badge route is registered');
+assert.equal(taskbarRoute.kind, 'exact', 'the taskbar badge route is an exact match');
+assert.equal(typeof taskbarRoute.handler, 'function', 'the taskbar badge route carries a handler');
+const callTaskbar = async (method, payload, peer, headers = {}) => {
+	const res = {
+		statusCode: undefined,
+		headers: {},
+		ended: false,
+		setHeader(name, value) {
+			this.headers[name] = value;
+		},
+		end() {
+			this.ended = true;
+		},
+	};
+	const req = {
+		method,
+		url: host.TASKBAR_PATH,
+		headers,
+		async *[Symbol.asyncIterator]() {
+			if (payload === undefined) return;
+			yield Buffer.isBuffer(payload) ? payload : Buffer.from(typeof payload === 'string' ? payload : JSON.stringify(payload));
+		},
+	};
+	await taskbarRoute.handler(req, res, peer);
+	return res;
+};
+{
+	const previousRejection = rejectionFor;
+	rejectionFor = () => 403;
+	assert.equal((await callTaskbar('POST', validTaskbarState)).statusCode, 403, 'the taskbar route carries the connection fence');
+	rejectionFor = () => 401;
+	assert.equal((await callTaskbar('POST', validTaskbarState)).statusCode, 401, 'unauthorized taskbar updates are refused');
+	rejectionFor = () => undefined;
+	assert.equal(
+		(await callTaskbar('POST', validTaskbarState, { principal: { kind: 'share-viewer' } })).statusCode,
+		403,
+		'a share viewer cannot paint the taskbar badge',
+	);
+	const getRes = await callTaskbar('GET');
+	assert.equal(getRes.statusCode, 405, 'a non-POST taskbar request is refused');
+	assert.equal(getRes.headers.allow, 'POST', 'and advertises POST');
+	assert.equal((await callTaskbar('POST', 'not-json')).statusCode, 400, 'malformed JSON is refused');
+	assert.equal((await callTaskbar('POST', { shown: 'yes' })).statusCode, 400, 'an invalid badge state is refused');
+	assert.equal((await callTaskbar('POST', 'x'.repeat(5000))).statusCode, 413, 'an oversized body is refused');
+	const declared = await callTaskbar('POST', '{}', undefined, { 'content-length': '9999' });
+	assert.equal(declared.statusCode, 413, 'a declared oversized body is refused before reading');
+	assert.equal(declared.headers.connection, 'close', 'and closes the connection');
+	const realPlatform = process.platform;
+	try {
+		Object.defineProperty(process, 'platform', { value: 'linux' });
+		const accepted = await callTaskbar('POST', validTaskbarState, { principal: { kind: 'owner' } });
+		assert.equal(accepted.statusCode, 204, 'a valid update on a non-Windows host is accepted as a no-op');
+		assert.ok(accepted.ended, 'the accepted update ends its response');
+		Object.defineProperty(process, 'platform', { value: 'win32' });
+		const failed = await callTaskbar('POST', validTaskbarState, { principal: { kind: 'owner' } });
+		assert.equal(failed.statusCode, 503, 'Windows reports 503 when the badge cannot be applied');
+	} finally {
+		Object.defineProperty(process, 'platform', { value: realPlatform });
+	}
+	rejectionFor = previousRejection;
+}
 
 // --- Assertions: update check ----------------------------------------------------
 // The check is the one place the plugin asks the outside world for something it
